@@ -6,7 +6,7 @@ from .integrations import alphasift_screen
 
 def main():
     p=argparse.ArgumentParser(prog="alphastock")
-    p.add_argument("action",choices=["analyze","backtest","screen","walkforward","portfolio","web","mcp","alphasift","forecast","record","evaluate","predictions","market","fundamentals","vibe","vibe-config","quotes","flows","sectors","train","snapshot","kronos","fingpt","research"])
+    p.add_argument("action",choices=["analyze","backtest","screen","walkforward","portfolio","web","mcp","alphasift","forecast","record","evaluate","predictions","market","fundamentals","vibe","vibe-config","quotes","flows","sectors","train","snapshot","kronos","fingpt","research","minute-replay","factor-research"])
     p.add_argument("--symbol");p.add_argument("--as-of",type=date.fromisoformat)
     p.add_argument("--basis",choices=["raw","qfq","hfq"])
     src=p.add_mutually_exclusive_group();src.add_argument("--csv");src.add_argument("--cne-url");src.add_argument("--baostock",action="store_true");src.add_argument("--akshare",action="store_true")
@@ -20,8 +20,13 @@ def main():
     p.add_argument("--backend",choices=["lightgbm","ridge","qlib"],default="lightgbm");p.add_argument("--evidence-db")
     p.add_argument("--workspace");p.add_argument("--kronos-checkout");p.add_argument("--future-sessions");p.add_argument("--paths",type=int,default=10)
     p.add_argument("--model-dir");p.add_argument("--texts");p.add_argument("--llm-endpoint");p.add_argument("--llm-model")
+    p.add_argument("--replay-json");p.add_argument("--expressions")
     a=p.parse_args()
-    if a.action=="fingpt":
+    if a.action=="minute-replay":
+        from .minute import from_json
+        if not a.replay_json: p.error("需要 --replay-json")
+        with open(a.replay_json,encoding="utf-8") as f: result=from_json(json.load(f))
+    elif a.action=="fingpt":
         from .model_runtime import fingpt_local
         if not(a.model_dir and a.texts): p.error("需要本地已授权模型与JSON文本文件")
         with open(a.texts,encoding="utf-8") as f: result=fingpt_local(json.load(f),a.model_dir)
@@ -77,7 +82,12 @@ def main():
         if a.action=="mcp":
             from .mcp import serve
             serve(w);return
-        if a.action=="train":
+        if a.action=="factor-research":
+            from .factors import experiment
+            if not(a.expressions and a.train_end and a.test_end): p.error("需要表达式JSON、训练和测试日期")
+            with open(a.expressions,encoding="utf-8") as f: expr=json.load(f)
+            result=experiment(list(adjusted.values()),expr,a.horizon,a.train_end,a.test_end)
+        elif a.action=="train":
             from .learning import train,predict
             if not(a.train_end and a.valid_end and a.test_end): p.error("需要独立训练、校准、测试日期")
             if a.backend=="qlib":
