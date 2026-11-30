@@ -57,6 +57,9 @@ class Workspace:
                     s=CNEquity(self.config["cne_url"],os.environ.get("CNE_TOKEN")).bars(ticker,basis,start,end)
                 else:raise ValueError("未知行情源")
                 return self.save([s])
+            if name=="rotation":
+                from .events import rotation
+                return rotation(a["sectors"],a["as_of"])
             if name=="models":
                 from .model_registry import catalog
                 return catalog(self.root)
@@ -89,6 +92,13 @@ class Workspace:
             w=self.workbench(basis)
             if name in ("analyze","screen","backtest","walkforward","portfolio","forecast"):
                 result=w.dispatch(name,a)
+            elif name=="event-study":
+                from .events import event_study
+                result=event_study(w._get(a["ticker"],a.get("as_of")),w._get(a["benchmark"],a.get("as_of")),a["events"])
+            elif name=="rl-research":
+                from .rl import experiment
+                raw,signal=w._pair(a["ticker"],a.get("as_of"))
+                result=experiment(raw,signal,date.fromisoformat(a["train_end"]),date.fromisoformat(a["test_end"]),a.get("steps",512),engine=a.get("engine","sb3"))
             elif name=="factor-research":
                 from .factors import experiment
                 result=experiment(list(w.adjusted.values()),a["expressions"],a["horizon"],date.fromisoformat(a["train_end"]),date.fromisoformat(a["test_end"]))

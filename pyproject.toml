@@ -25,3 +25,5 @@ vibe = ["vibe-trading-ai==0.1.19", "mcp>=1.30,<2"]
 screen = ["alphasift==0.3.2"]
 qlib = ["pyqlib==0.9.7", "lightgbm>=4.5,<5"]
 nlp = ["transformers>=4.51,<5", "torch>=2.6", "safetensors>=0.6"]
+
+rl = ["gymnasium>=1.0,<2", "stable-baselines3>=2.5,<3"]
