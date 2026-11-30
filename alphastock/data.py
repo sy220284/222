@@ -57,6 +57,20 @@ class CNEquity:
         if result.get("isError"):
             raise RuntimeError(str(payload))
         return payload
+    def fundamentals(self,ticker,as_of,items=None):
+        ticker=symbol(ticker)
+        self.call("describe_lake",{})
+        args={"symbols":[ticker],"as_of":as_of.isoformat(),"pit_mode":"strict","limit":2000}
+        if items is not None: args["items"]=items
+        page=self.call("query_fundamentals",args)
+        if page.get("truncated") or page.get("returned")!=page.get("total"):
+            raise ValueError("财报数据不完整；缩小科目范围")
+        rows=[dict(zip(page["columns"],r,strict=True)) for r in page["rows"]]
+        if any(r.get("symbol")!=ticker or r.get("pit_is_exact") is not True for r in rows):
+            raise ValueError("财报历史时点未获严格证据")
+        return {"symbol":ticker,"as_of":as_of.isoformat(),"source":"CNEquity:fundamentals",
+                "pit_mode":"strict","rows":rows,"status":"available" if rows else "unavailable",
+                "note":page.get("note")}
     def bars(self,ticker,basis,start,as_of):
         ticker=symbol(ticker)
         if basis not in ("raw","qfq","hfq") or start>as_of:

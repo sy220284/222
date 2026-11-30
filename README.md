@@ -28,3 +28,11 @@ BaoStock 可选依赖：单独安装 baostock，再用 --baostock --start ...；
 
 ## 授权与质量
 上游代码、模型权重、数据授权分别核实；当前独立实现，未复制受限源码。当前没有实盘交易、定时任务或子代理。历史与预测准确率尚未通过真实市场基准验收。
+
+### 预测验证与上游研究接口
+- forecast / record / evaluate / predictions：历史经验分布基准、预测留痕及后验验证。需要 --ledger（写入时）及 --prediction-id（核验时）；回填预测与前瞻记录分开。
+- market --market-json FILE：显式涨停池输入。
+- fundamentals --cne-url URL --symbol 600519.SH --as-of DATE：严格时点财报查询。
+- vibe-config --csv FILE --basis hfq --as-of DATE：输出 Vibe-Trading 外部 MCP 配置，不写入用户已有配置。
+- vibe --tool get_fund_flow --arguments JSON：需独立安装 Vibe-Trading 和 MCP Python SDK，参数以其 tools/list 为准；只读白名单，不启动 swarm、不下单。
+外部服务实测、训练模型及真实数据授权仍待验证。

@@ -40,9 +40,12 @@ class Workbench:
     def portfolio(self,weights,as_of=None,benchmark=None):
         return risk({t:self._get(t,as_of) for t in weights},weights,self._get(benchmark,as_of) if benchmark else None)
 
+    def forecast(self,ticker,as_of=None,horizon=5):
+        from .forecast import historical_distribution
+        return historical_distribution(self._get(ticker,as_of),horizon)
     def dispatch(self,name,arguments):
         # No arbitrary methods, file paths, subprocesses or order submission.
         methods={"catalog":self.catalog,"analyze":self.analyze,"screen":self.screen,"backtest":self.backtest,
-                 "walkforward":self.walkforward,"portfolio":self.portfolio}
+                 "walkforward":self.walkforward,"portfolio":self.portfolio,"forecast":self.forecast}
         if name not in methods: raise ValueError("未知或未授权工具")
         return methods[name](**arguments)

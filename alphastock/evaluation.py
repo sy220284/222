@@ -12,6 +12,10 @@ def connect(path):
                direction TEXT NOT NULL,basis TEXT NOT NULL,model TEXT NOT NULL,evidence TEXT NOT NULL,created_at TEXT NOT NULL)""")
     db.execute("""CREATE TRIGGER IF NOT EXISTS prediction_no_update BEFORE UPDATE ON prediction BEGIN SELECT RAISE(ABORT,'immutable prediction'); END""")
     db.execute("""CREATE TRIGGER IF NOT EXISTS prediction_no_delete BEFORE DELETE ON prediction BEGIN SELECT RAISE(ABORT,'immutable prediction'); END""")
+    db.execute("""CREATE TABLE IF NOT EXISTS outcome(id INTEGER PRIMARY KEY,prediction_id INTEGER NOT NULL,
+               evaluated_at TEXT NOT NULL,result TEXT NOT NULL,FOREIGN KEY(prediction_id) REFERENCES prediction(id))""")
+    db.execute("""CREATE TRIGGER IF NOT EXISTS outcome_no_update BEFORE UPDATE ON outcome BEGIN SELECT RAISE(ABORT,'immutable outcome'); END""")
+    db.execute("""CREATE TRIGGER IF NOT EXISTS outcome_no_delete BEFORE DELETE ON outcome BEGIN SELECT RAISE(ABORT,'immutable outcome'); END""")
     return db
 
 def record(db,ticker,as_of,horizon,reference,lower,upper,direction,basis,model,evidence):
@@ -39,3 +43,15 @@ def evaluate(db,ident,series):
     return {"status":"evaluated","date":b.day.isoformat(),"actual_close":b.close,"direction_correct":actual==direction,
             "interval_covered":lower<=b.close<=upper,"return":b.close/reference-1,"error_to_midpoint":b.close-(lower+upper)/2,
             "created_at":created_at,"as_of":as_of,"classification":"historical_research" if datetime.fromisoformat(created_at)>=datetime.combine(future[0].day,datetime.min.time(),ZoneInfo("Asia/Shanghai")) else "recorded_prediction"}
+
+def persist_outcome(db,ident,series):
+    result=evaluate(db,ident,series)
+    if result["status"]!="evaluated": return result
+    with db:
+        row=db.execute("INSERT INTO outcome(prediction_id,evaluated_at,result) VALUES(?,?,?)",
+            (ident,datetime.now(timezone.utc).isoformat(),json.dumps(result,allow_nan=False,ensure_ascii=False)))
+    return {**result,"outcome_id":row.lastrowid}
+
+def list_predictions(db):
+    return [{"id":r[0],"symbol":r[1],"as_of":r[2],"horizon":r[3],"model":r[4],"created_at":r[5]} for r in db.execute(
+        "SELECT id,ticker,as_of,horizon,model,created_at FROM prediction ORDER BY id DESC")]
