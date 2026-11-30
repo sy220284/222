@@ -23,6 +23,12 @@ def main():
     p.add_argument("--replay-json");p.add_argument("--expressions")
     p.add_argument("--board");p.add_argument("--board-kind",choices=["industry","concept"],default="industry")
     a=p.parse_args()
+    if a.action=="web" and a.workspace:
+        from .workspace import Workspace
+        from .web import serve
+        initial=csv_universe(a.csv,a.basis,a.as_of) if a.csv and a.basis and a.as_of else None
+        raw=csv_universe(a.raw_csv,"raw",a.as_of) if a.raw_csv and a.as_of else None
+        serve(Workspace(a.workspace,initial,raw,cne_url=a.cne_url,kronos_checkout=a.kronos_checkout,model_dir=a.model_dir,llm_endpoint=a.llm_endpoint,llm_model=a.llm_model),a.port);return
     if a.action in ("chip","dragon-tiger","announcements","news","concepts","members","breadth","market-session"):
         from . import marketdata as md
         if a.action=="concepts": result=md.concepts()

@@ -1,0 +1,117 @@
+"""Explicit local research workspace; all mutations are user initiated."""
+from datetime import date
+from pathlib import Path
+from contextlib import closing
+from threading import RLock
+import os
+from .domain import Series,Bar
+from .data import csv_text,CNEquity,baostock_series
+from . import evidence,evaluation,providers,marketdata
+from .service import Workbench
+
+def restore(payload):
+    return Series(payload["ticker"],payload["basis"],date.fromisoformat(payload["as_of"]),payload["source"],
+                  tuple(Bar(**{**r,"day":date.fromisoformat(r["day"])}) for r in payload["bars"]),payload["dataset_version"])
+
+class Workspace:
+    def __init__(self,root,initial=None,raw=None,*,cne_url=None,kronos_checkout=None,model_dir=None,llm_endpoint=None,llm_model=None):
+        self.root=Path(root).resolve();self.root.mkdir(parents=True,exist_ok=True)
+        self.path=self.root/"evidence.sqlite3";self.ledger=self.root/"predictions.sqlite3"
+        self.lock=RLock()
+        self.config=dict(cne_url=cne_url,kronos_checkout=kronos_checkout,model_dir=model_dir,llm_endpoint=llm_endpoint,llm_model=llm_model)
+        with closing(evidence.connect(self.path)) as db:
+            with db: db.execute("CREATE TABLE IF NOT EXISTS active_series(ticker TEXT NOT NULL,basis TEXT NOT NULL,digest TEXT NOT NULL REFERENCES evidence(digest),PRIMARY KEY(ticker,basis))")
+        if initial or raw:self.save([*(initial or {}).values(),*(raw or {}).values()])
+    def save(self,series):
+        with self.lock,closing(evidence.connect(self.path)) as db:
+            entries=[]
+            for s in series:
+                digest=evidence.store(db,"series",evidence.series_payload(s));entries.append((s.ticker,s.basis,digest))
+            with db: db.executemany("INSERT INTO active_series VALUES(?,?,?) ON CONFLICT(ticker,basis) DO UPDATE SET digest=excluded.digest",entries)
+        return self.catalog()
+    def datasets(self):
+        with closing(evidence.connect(self.path)) as db:
+            return {(t,b):restore(evidence.load(db,d)["value"]) for t,b,d in db.execute("SELECT ticker,basis,digest FROM active_series ORDER BY ticker,basis")}
+    def catalog(self):
+        return [{"symbol":t,"basis":b,"as_of":s.as_of.isoformat(),"last_bar":s.bars[-1].day.isoformat(),"source":s.source,"bars":len(s.bars)} for (t,b),s in self.datasets().items()]
+    def workbench(self,basis="hfq"):
+        if basis not in ("hfq","qfq","raw"):raise ValueError("复权口径无效")
+        ds=self.datasets()
+        return Workbench({t:s for (t,b),s in ds.items() if b==basis},{t:s for (t,b),s in ds.items() if b=="raw"})
+    def dispatch(self,name,args):
+        if not isinstance(args,dict):raise ValueError("参数必须为对象")
+        with self.lock:
+            a=dict(args);basis=a.pop("basis","hfq")
+            if name=="catalog":return self.catalog()
+            if name=="import_csv":
+                content=a["content"]
+                if not isinstance(content,str) or len(content)>24_000_000:raise ValueError("文件过大或格式无效")
+                ds=csv_text(content,basis,date.fromisoformat(a["as_of"]))
+                return self.save(ds.values())
+            if name=="fetch_daily":
+                source=a["provider"];ticker=a["ticker"];start=date.fromisoformat(a["start"]);end=date.fromisoformat(a["as_of"])
+                if source=="akshare":s=providers.daily(ticker,basis,start,end)
+                elif source=="baostock":s=baostock_series(ticker,basis,start,end)
+                elif source=="cnequity":
+                    if not self.config["cne_url"]:raise ValueError("启动时尚未配置 CNEquity")
+                    s=CNEquity(self.config["cne_url"],os.environ.get("CNE_TOKEN")).bars(ticker,basis,start,end)
+                else:raise ValueError("未知行情源")
+                return self.save([s])
+            if name=="predictions":
+                with closing(evaluation.connect(self.ledger)) as db:return {"records":evaluation.list_predictions(db),"statistics":evaluation.statistics(db)}
+            if name in ("quotes","sectors","concepts","breadth"):
+                return {"quotes":providers.quotes,"sectors":providers.sector_snapshot,"concepts":marketdata.concepts,"breadth":marketdata.breadth}[name]()
+            if name=="members":return marketdata.members(a["board"],a.get("kind","industry"))
+            if name=="market-session":return marketdata.market_session(date.fromisoformat(a["as_of"]))
+            if name=="market-cycle":return marketdata.cycle(a["sessions"])
+            if name in ("flows","chip","dragon-tiger","announcements","news","fundamentals"):
+                t=a["ticker"];d=date.fromisoformat(a["as_of"])
+                if name=="fundamentals":
+                    if not self.config["cne_url"]:raise ValueError("启动时尚未配置 CNEquity")
+                    return CNEquity(self.config["cne_url"],os.environ.get("CNE_TOKEN")).fundamentals(t,d)
+                return {"flows":providers.flows,"chip":marketdata.chip_history,"dragon-tiger":marketdata.dragon_tiger,"announcements":marketdata.announcements,"news":marketdata.news}[name](t,date.fromisoformat(a["start"]),d)
+            if name=="minute-replay":
+                from .minute import from_json
+                return from_json(a)
+            if name=="alphasift":
+                from .integrations import alphasift_screen
+                return alphasift_screen(a.get("strategy","balanced_alpha"),a.get("limit",20))
+            if name=="fingpt":
+                from .model_runtime import fingpt_local
+                if not self.config["model_dir"]:raise ValueError("启动时尚未配置已获授权的本地模型")
+                return fingpt_local(a["texts"],self.config["model_dir"])
+            w=self.workbench(basis)
+            if name in ("analyze","screen","backtest","walkforward","portfolio","forecast"):
+                result=w.dispatch(name,a)
+            elif name=="factor-research":
+                from .factors import experiment
+                result=experiment(list(w.adjusted.values()),a["expressions"],a["horizon"],date.fromisoformat(a["train_end"]),date.fromisoformat(a["test_end"]))
+            elif name=="train":
+                from .learning import train,predict
+                params=(list(w.adjusted.values()),a["horizon"],*(date.fromisoformat(a[k]) for k in ("train_end","valid_end","test_end")))
+                if a["backend"]=="qlib":
+                    from .qlib_runtime import train_qlib
+                    model,report=train_qlib(*params,self.root/"models")
+                else:model,report=train(*params,a["backend"])
+                result={"evaluation":report,"predictions":[predict(model,s,report) for s in w.adjusted.values() if s.bars[-1].day==s.as_of]}
+            elif name=="kronos":
+                from .model_runtime import kronos
+                if not self.config["kronos_checkout"]:raise ValueError("启动时尚未配置已审查的 Kronos 源码")
+                result=kronos(w._get(a["ticker"],a.get("as_of")),[date.fromisoformat(x) for x in a["future_sessions"]],self.config["kronos_checkout"],a.get("paths",10))
+            elif name=="research":
+                from .research import build,synthesize
+                result=build(w,a["ticker"],a.get("as_of"),a.get("benchmark"),a.get("sector"),db_path=self.path)
+                if a.get("interpret"):
+                    if not self.config["llm_endpoint"] or not self.config["llm_model"]:raise ValueError("启动时尚未配置大模型")
+                    result=synthesize(result,self.config["llm_endpoint"],self.config["llm_model"],os.environ.get("ALPHASTOCK_LLM_KEY"))
+            elif name=="record":
+                f=w.forecast(a["ticker"],a.get("as_of"),a.get("horizon",5))
+                with closing(evaluation.connect(self.ledger)) as db:
+                    ident=evaluation.record(db,**{k:f[k] for k in ("ticker","as_of","horizon","reference","lower","upper","direction","basis","model","evidence")})
+                result={**f,"prediction_id":ident}
+            elif name=="evaluate":
+                with closing(evaluation.connect(self.ledger)) as db:result=evaluation.persist_outcome(db,a["prediction_id"],w._get(a["ticker"],a.get("as_of")))
+            else:raise ValueError("未知工作台操作")
+            with closing(evidence.connect(self.path)) as db:
+                digest=evidence.store(db,name,result)
+            return {**result,"evidence_digest":digest}

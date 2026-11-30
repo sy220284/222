@@ -3,10 +3,12 @@ No remote file paths, credentials or trade endpoints.
 """
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from urllib.parse import urlsplit,parse_qs
-import json
+import json,secrets,hmac
+from urllib.error import URLError
 from importlib.resources import files
 
 def make_handler(workbench):
+    token=secrets.token_urlsafe(32)
     class Handler(BaseHTTPRequestHandler):
         def reply(self,status,body,kind="application/json; charset=utf-8"):
             self.send_response(status);self.send_header("Content-Type",kind)
@@ -14,6 +16,19 @@ def make_handler(workbench):
             self.send_header("Content-Security-Policy","default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'")
             self.end_headers();self.wfile.write(body)
         def json(self,status,value): self.reply(status,json.dumps(value,ensure_ascii=False,allow_nan=False).encode())
+        def valid_host(self):
+            return self.headers.get("Host") in (f"127.0.0.1:{self.server.server_port}",f"localhost:{self.server.server_port}")
+        def do_POST(self):
+            if not self.valid_host() or self.headers.get("Origin") not in (None,"http://"+self.headers.get("Host","")) or not hmac.compare_digest(self.headers.get("X-AlphaStock-Token",""),token):
+                self.json(403,{"error":"拒绝跨站或未经授权的操作"});return
+            if self.path!="/api/action":self.json(404,{"error":"未知路径"});return
+            try:
+                size=int(self.headers.get("Content-Length","0"))
+                if not 0<size<=32_000_000:raise ValueError("请求长度无效")
+                if self.headers.get("Content-Type","").split(";")[0]!="application/json":raise ValueError("需要 JSON")
+                p=json.loads(self.rfile.read(size));result=workbench.dispatch(p["action"],p.get("args",{}))
+                self.json(200,result)
+            except (ValueError,KeyError,TypeError,ArithmeticError,ImportError,RuntimeError,OSError) as e:self.json(400,{"error":str(e)[:500]})
         def do_GET(self):
             if self.headers.get("Host") not in (f"127.0.0.1:{self.server.server_port}",f"localhost:{self.server.server_port}"):
                 self.json(403,{"error":"Invalid Host"});return
@@ -21,6 +36,7 @@ def make_handler(workbench):
             if u.path in ("/","/app.js","/style.css"):
                 name,kind={"/":("index.html","text/html; charset=utf-8"),"/app.js":("app.js","text/javascript; charset=utf-8"),"/style.css":("style.css","text/css; charset=utf-8")}[u.path]
                 self.reply(200,files("alphastock").joinpath("static",name).read_bytes(),kind);return
+            if u.path=="/api/session":self.json(200,{"token":token});return
             q=parse_qs(u.query)
             try:
                 if u.path=="/api/catalog": result=workbench.catalog()

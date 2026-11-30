@@ -1,5 +1,5 @@
 """CSV and CNEquity HTTP MCP. No silent provider substitution."""
-import csv
+import csv,io
 import json
 from datetime import date
 from pathlib import Path
@@ -120,19 +120,20 @@ class CNEquity:
         return Series(ticker,basis,as_of,"CNEquity:daily_bars",tuple(sorted(rows,key=lambda b:b.day)),"v2")
 
 def csv_universe(path,basis,as_of):
-    """Read one file in one pass; no repeated scans per ticker."""
-    with Path(path).open(encoding="utf-8-sig",newline="") as f:
-        reader=csv.DictReader(f)
-        required={"symbol","trade_date","open","high","low","close","volume"}
-        if not required.issubset(reader.fieldnames or []):
-            raise ValueError("CSV 缺少行情列")
-        groups={}
-        for r in reader:
-            if date.fromisoformat(r["trade_date"])<=as_of:
-                ticker=symbol(r["symbol"])
-                groups.setdefault(ticker,[]).append(make_bar(r))
+    return csv_text(Path(path).read_text(encoding="utf-8-sig"),basis,as_of,"csv:"+str(path))
+
+def csv_text(content,basis,as_of,source="csv:upload"):
+    if basis not in ("raw","hfq","qfq"): raise ValueError("复权口径无效")
+    reader=csv.DictReader(io.StringIO(content.lstrip("\ufeff")))
+    required={"symbol","trade_date","open","high","low","close","volume"}
+    if not required.issubset(reader.fieldnames or []): raise ValueError("CSV 缺少行情列")
+    groups={}
+    for r in reader:
+        if date.fromisoformat(r["trade_date"])<=as_of:
+            ticker=symbol(r["symbol"])
+            groups.setdefault(ticker,[]).append(make_bar(r))
     if not groups: raise ValueError("截止日无数据")
-    return {k:Series(k,basis,as_of,"csv:"+str(path),tuple(sorted(v,key=lambda b:b.day))) for k,v in groups.items()}
+    return {k:Series(k,basis,as_of,source,tuple(sorted(v,key=lambda b:b.day))) for k,v in groups.items()}
 
 def baostock_series(ticker,basis,start,as_of):
     """Explicit optional BaoStock source. No fallback to another vendor."""

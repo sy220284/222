@@ -55,3 +55,12 @@ def persist_outcome(db,ident,series):
 def list_predictions(db):
     return [{"id":r[0],"symbol":r[1],"as_of":r[2],"horizon":r[3],"model":r[4],"created_at":r[5]} for r in db.execute(
         "SELECT id,ticker,as_of,horizon,model,created_at FROM prediction ORDER BY id DESC")]
+
+def statistics(db):
+    rows=db.execute("SELECT o.result FROM outcome o JOIN (SELECT prediction_id,max(id) AS last_id FROM outcome GROUP BY prediction_id) x ON x.last_id=o.id").fetchall()
+    groups={}
+    for row in rows:
+        r=json.loads(row[0]);groups.setdefault(r["classification"],[]).append(r)
+    return {k:{"count":len(v),"direction_accuracy":sum(r["direction_correct"] for r in v)/len(v),
+               "interval_coverage":sum(r["interval_covered"] for r in v)/len(v),
+               "mae_to_midpoint":sum(abs(r["error_to_midpoint"]) for r in v)/len(v)} for k,v in groups.items()}
