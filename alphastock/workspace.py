@@ -112,6 +112,15 @@ class Workspace:
             elif name=="factor-research":
                 from .factors import experiment
                 result=experiment(list(w.adjusted.values()),a["expressions"],a["horizon"],date.fromisoformat(a["train_end"]),date.fromisoformat(a["test_end"]))
+            elif name=="wave-validation":
+                from .wave_research import validate_targets
+                result=validate_targets(w._get(a["ticker"],a.get("as_of")),a.get("threshold",.05),a.get("horizon",20),date.fromisoformat(a["start"]) if a.get("start") else None)
+            elif name=="model-tournament":
+                from .model_tournament import tournament
+                from .model_registry import register,admission
+                model,report=tournament(list(w.adjusted.values()),a["horizon"],*(date.fromisoformat(a[k]) for k in ("train_end","selection_end","calibration_end","test_end")))
+                report={**report,"admission":admission(report)}
+                result={"model_id":register(self.root,model,report),"evaluation":report}
             elif name=="train":
                 from .learning import train,predict
                 params=(list(w.adjusted.values()),a["horizon"],*(date.fromisoformat(a[k]) for k in ("train_end","valid_end","test_end")))

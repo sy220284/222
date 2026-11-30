@@ -65,6 +65,7 @@ def analyze_scales(s,benchmark=None,sector=None):
             links[k]={str(n):relative(s,b,n) for n in (20,60,120)}
     pivots=swings(s);moves=[b["price"]/a["price"]-1 for a,b in zip(pivots,pivots[1:])]
     up=[x for x in moves if x>0];down=[-x for x in moves if x<0]
-    return {"scales":output,"resonance":links,"behavior":{**behavior(s),"confirmed_swings":len(moves),
+    from .wave_research import hierarchy
+    return {"hierarchy":hierarchy(s),"scales":output,"resonance":links,"behavior":{**behavior(s),"confirmed_swings":len(moves),
             "median_advance":median(up) if up else None,"median_pullback":median(down) if down else None},
             "limitations":["候选规则非唯一数浪；不覆盖所有三角形、平台形和复杂联合调整","目标仅为斐波那契几何关系","周/月最后周期可能尚未结束"]}

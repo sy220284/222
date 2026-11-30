@@ -7,6 +7,7 @@ import json,hashlib
 
 def admission(report):
     t=report["test"];reasons=[]
+    if report.get("selection") and not report["selection"]["beats_selection_baseline"]:reasons.append("模型选择期未优于中位数基准")
     if t["mae"]>=t["baseline_mae"]:reasons.append("平均误差未优于训练期常数基准")
     if t.get("direction_accuracy",0)<=max(.5,t.get("baseline_direction_accuracy",.5)):reasons.append("方向准确率未超过基准")
     if t.get("ic") is None or t["ic"]<=0:reasons.append("独立测试相关性无正向证据")
