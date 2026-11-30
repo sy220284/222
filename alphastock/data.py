@@ -1,0 +1,95 @@
+"""CSV and CNEquity HTTP MCP. No silent provider substitution."""
+import csv
+import json
+from datetime import date
+from pathlib import Path
+from urllib.request import Request, urlopen
+from urllib.parse import urlparse
+from .domain import Bar, Series, symbol
+
+def _optional_number(v):
+    return None if v is None or v == "" else float(v)
+
+def _optional_bool(v):
+    if v is None or v == "":
+        return None
+    if v is True or str(v).lower() in ("true","1"):
+        return True
+    if v is False or str(v).lower() in ("false","0"):
+        return False
+    raise ValueError("suspended 须为 true/false 或 1/0")
+
+def make_bar(row):
+    return Bar(date.fromisoformat(str(row["trade_date"])),*(float(row[k]) for k in ("open","high","low","close","volume")),
+               suspended=_optional_bool(row.get("suspended")),
+               limit_up=_optional_number(row.get("limit_up")),limit_down=_optional_number(row.get("limit_down")))
+
+def csv_series(path, ticker, basis, as_of):
+    ticker = symbol(ticker)
+    with Path(path).open(encoding="utf-8-sig", newline="") as f:
+        reader=csv.DictReader(f)
+        required={"symbol","trade_date","open","high","low","close","volume"}
+        if not required.issubset(reader.fieldnames or []):
+            raise ValueError("CSV 缺少必需列: "+str(sorted(required-set(reader.fieldnames or []))))
+        rows=[make_bar(r) for r in reader if r["symbol"].upper()==ticker and date.fromisoformat(r["trade_date"])<=as_of]
+    return Series(ticker,basis,as_of,"csv:"+str(path),tuple(sorted(rows,key=lambda b:b.day)))
+
+class CNEquity:
+    """Read-only documented HTTP MCP; local by default, HTTPS for remote."""
+    def __init__(self, url, token=None, timeout=30):
+        u=urlparse(url)
+        if u.scheme!="https" and not (u.scheme=="http" and u.hostname in ("localhost","127.0.0.1","::1")):
+            raise ValueError("远程数据接口必须使用 HTTPS")
+        self.url,self.token,self.timeout=url,token,timeout
+    def call(self, name, args):
+        if name not in {"describe_lake","query_bars","query_fundamentals","query_dataset","resolve_symbol"}:
+            raise ValueError("未授权的 MCP 工具")
+        body={"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":name,"arguments":args}}
+        headers={"Content-Type":"application/json","Accept":"application/json"}
+        if self.token:
+            headers["Authorization"]="Bearer "+self.token
+        with urlopen(Request(self.url,json.dumps(body).encode(),headers),timeout=self.timeout) as response:
+            data=json.load(response)
+        if "error" in data:
+            raise RuntimeError(str(data["error"]))
+        result=data["result"]
+        payload=json.loads(result["content"][0]["text"])
+        if result.get("isError"):
+            raise RuntimeError(str(payload))
+        return payload
+    def bars(self,ticker,basis,start,as_of):
+        ticker=symbol(ticker)
+        if basis not in ("raw","qfq","hfq") or start>as_of:
+            raise ValueError("日期或复权参数无效")
+        self.call("describe_lake",{})
+        rows=[]; offset=0; total=None
+        while True:
+            args={"dataset":"daily_bars","symbols":[ticker],"start":start.isoformat(),"end":as_of.isoformat(),
+                  "limit":2000,"offset":offset,"include_provenance":True}
+            if basis!="raw":
+                args["adjust"]=basis
+            page=self.call("query_bars",args)
+            if page.get("adjust")!=(None if basis=="raw" else basis):
+                raise ValueError("数据源复权口径不一致")
+            if total is None:
+                total=page["total"]
+            if total!=page["total"] or page["offset"]!=offset or len(page["rows"])!=page["returned"]:
+                raise ValueError("数据分页期间结果变化")
+            for raw in page["rows"]:
+                r=dict(zip(page["columns"],raw,strict=True))
+                if r.get("symbol")!=ticker:
+                    raise ValueError("数据源返回其他证券")
+                if basis!="raw" and r.get("adj_is_exact") is not True:
+                    raise ValueError("缺少精确复权因子")
+                if r.get("data_version")!="v2":
+                    raise ValueError("未确认成交量为股的 v2 数据")
+                rows.append(make_bar(r))
+            offset+=page["returned"]
+            if not page["truncated"]:
+                break
+            if not page["returned"]:
+                raise ValueError("分页无进展")
+        if offset!=total:
+            raise ValueError("数据截断")
+        # Never persist token-bearing endpoint in evidence.
+        return Series(ticker,basis,as_of,"CNEquity:daily_bars",tuple(sorted(rows,key=lambda b:b.day)),"v2")

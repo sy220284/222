@@ -1,0 +1,59 @@
+"""Shared daily-bar contract. Dates denote completed China-market sessions."""
+from dataclasses import dataclass
+from datetime import date, datetime
+from math import isfinite
+import re
+from zoneinfo import ZoneInfo
+
+def symbol(value: str) -> str:
+    value = value.upper()
+    if not re.fullmatch(r"[0-9]{6}\.(SH|SZ|BJ)", value):
+        raise ValueError("证券代码须为六位数字.交易所（SH/SZ/BJ）")
+    return value
+
+@dataclass(frozen=True)
+class Bar:
+    day: date
+    open: float
+    high: float
+    low: float
+    close: float
+    volume: float
+    # Explicit execution evidence. None means unavailable.
+    suspended: bool | None = None
+    limit_up: float | None = None
+    limit_down: float | None = None
+    def __post_init__(self):
+        if not all(isfinite(x) and x > 0 for x in (self.open,self.high,self.low,self.close)):
+            raise ValueError("价格必须为有限正数")
+        if self.high < max(self.open,self.close,self.low) or self.low > min(self.open,self.close):
+            raise ValueError("OHLC 关系无效")
+        if not isfinite(self.volume) or self.volume < 0:
+            raise ValueError("成交量须为非负股数")
+        for value in (self.limit_up,self.limit_down):
+            if value is not None and (not isfinite(value) or value <= 0):
+                raise ValueError("涨跌停价无效")
+        if self.limit_up is not None and self.limit_down is not None and self.limit_up < self.limit_down:
+            raise ValueError("涨跌停价关系无效")
+
+@dataclass(frozen=True)
+class Series:
+    ticker: str
+    basis: str
+    as_of: date
+    source: str
+    bars: tuple[Bar, ...]
+    dataset_version: str = "unknown"
+    def __post_init__(self):
+        symbol(self.ticker)
+        if self.basis not in ("raw","qfq","hfq"):
+            raise ValueError("复权口径不支持")
+        if not self.source or not self.bars:
+            raise ValueError("无行情或来源")
+        dates = [b.day for b in self.bars]
+        if dates != sorted(set(dates)) or dates[-1] > self.as_of:
+            raise ValueError("日期重复、乱序或超过研究截止日")
+    def prefix(self, day: date):
+        if day > self.as_of:
+            raise ValueError("研究截止日超出数据范围")
+        return Series(self.ticker,self.basis,day,self.source,tuple(b for b in self.bars if b.day <= day),self.dataset_version)

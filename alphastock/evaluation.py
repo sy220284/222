@@ -1,0 +1,37 @@
+"""Immutable prediction ledger and dated outcome evaluation."""
+import sqlite3,json
+from datetime import date,datetime,timezone
+from math import isfinite
+from .domain import symbol
+
+def connect(path):
+    db=sqlite3.connect(path)
+    db.execute("""CREATE TABLE IF NOT EXISTS prediction(id INTEGER PRIMARY KEY,ticker TEXT NOT NULL,as_of TEXT NOT NULL,
+               horizon INTEGER NOT NULL,reference REAL NOT NULL,lower REAL NOT NULL,upper REAL NOT NULL,
+               direction TEXT NOT NULL,basis TEXT NOT NULL,model TEXT NOT NULL,evidence TEXT NOT NULL,created_at TEXT NOT NULL)""")
+    db.execute("""CREATE TRIGGER IF NOT EXISTS prediction_no_update BEFORE UPDATE ON prediction BEGIN SELECT RAISE(ABORT,'immutable prediction'); END""")
+    db.execute("""CREATE TRIGGER IF NOT EXISTS prediction_no_delete BEFORE DELETE ON prediction BEGIN SELECT RAISE(ABORT,'immutable prediction'); END""")
+    return db
+
+def record(db,ticker,as_of,horizon,reference,lower,upper,direction,basis,model,evidence):
+    if not isinstance(horizon,int) or horizon<1 or direction not in ("up","down","flat") or basis not in ("raw","hfq"):
+        raise ValueError("预测参数无效（禁止基准随时间变化的前复权）")
+    if not all(isfinite(x) and x>0 for x in (reference,lower,upper)) or lower>upper or not model or not evidence:
+        raise ValueError("预测必须含价格区间、模型版本及证据")
+    with db:
+        row=db.execute("INSERT INTO prediction(ticker,as_of,horizon,reference,lower,upper,direction,basis,model,evidence,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+            (symbol(ticker),date.fromisoformat(as_of).isoformat(),horizon,reference,lower,upper,direction,basis,model,json.dumps(evidence,ensure_ascii=False,allow_nan=False),datetime.now(timezone.utc).isoformat()))
+    return row.lastrowid
+
+def evaluate(db,ident,series):
+    row=db.execute("SELECT ticker,as_of,horizon,reference,lower,upper,direction,basis,created_at FROM prediction WHERE id=?",(ident,)).fetchone()
+    if row is None: raise ValueError("预测不存在")
+    ticker,as_of,horizon,reference,lower,upper,direction,basis,created_at=row
+    if series.ticker!=ticker or series.basis!=basis: raise ValueError("核验证券或口径不匹配")
+    reference_day=date.fromisoformat(as_of)
+    future=[b for b in series.bars if b.day>reference_day]
+    if len(future)<horizon: return {"status":"pending","available_bars":len(future)}
+    b=future[horizon-1];actual="up" if b.close>reference else "down" if b.close<reference else "flat"
+    return {"status":"evaluated","date":b.day.isoformat(),"actual_close":b.close,"direction_correct":actual==direction,
+            "interval_covered":lower<=b.close<=upper,"return":b.close/reference-1,"error_to_midpoint":b.close-(lower+upper)/2,
+            "created_at":created_at,"as_of":as_of,"classification":"historical_research" if datetime.fromisoformat(created_at).date()>reference_day else "recorded_prediction"}
