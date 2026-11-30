@@ -1,0 +1,26 @@
+"""Transparent price-only local ranking. No LLM or missing factor imputation."""
+from .analysis import indicators,behavior
+
+def screen(series,limit=20):
+    if not series or not 1<=limit<=1000: raise ValueError("股票池或数量无效")
+    if len({s.ticker for s in series})!=len(series) or len({(s.as_of,s.basis) for s in series})!=1:
+        raise ValueError("股票池需同日期同复权口径、无重复")
+    if series[0].basis=="raw": raise ValueError("筛选须使用复权行情")
+    rows=[];excluded=[]
+    for s in series:
+        if len(s.bars)<61 or s.bars[-1].day!=s.as_of:
+            excluded.append({"symbol":s.ticker,"reason":"INSUFFICIENT_OR_STALE_BARS"});continue
+        p=[b.close for b in s.bars]
+        rows.append({"symbol":s.ticker,"momentum20":p[-1]/p[-21]-1,"momentum60":p[-1]/p[-61]-1,
+                     "stability":-behavior(s)["daily_volatility"],"source":s.source})
+    # Cross-sectional percentile with midrank for tied values.
+    for key in ("momentum20","momentum60","stability"):
+        values=sorted(r[key] for r in rows);n=len(values)
+        for r in rows:
+            rank=(sum(v<r[key] for v in values)+.5*sum(v==r[key] for v in values))/n
+            r[key+"_rank"]=rank
+    for r in rows:
+        r["score"]=100*(.4*r["momentum20_rank"]+.35*r["momentum60_rank"]+.25*r["stability_rank"])
+    return {"as_of":series[0].as_of.isoformat(),"picks":sorted(rows,key=lambda r:(-r["score"],r["symbol"]))[:limit],
+            "eligible":len(rows),"excluded":excluded,"weights":{"momentum20":.4,"momentum60":.35,"stability":.25},
+            "limitations":["仅价格和波动率因子；未包含基本面/资金/停牌排雷","评分非上涨概率"]}

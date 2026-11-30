@@ -39,6 +39,39 @@ def atr(bars,n=14):
         elif i>=n: out[i]=(out[i-1]*(n-1)+t)/n
     return out
 
+def kdj(bars,n=9):
+    k=d=50.0
+    for i,b in enumerate(bars):
+        if i+1<n: continue
+        window=bars[i-n+1:i+1];lo=min(v.low for v in window);hi=max(v.high for v in window)
+        rsv=100*(b.close-lo)/(hi-lo) if hi>lo else 50
+        k=(2*k+rsv)/3;d=(2*d+k)/3
+    return {"k":k,"d":d,"j":3*k-2*d} if len(bars)>=n else None
+
+def adx(bars,n=14):
+    tr=[];plus=[];minus=[]
+    for p,b in zip(bars,bars[1:]):
+        tr.append(max(b.high-b.low,abs(b.high-p.close),abs(b.low-p.close)))
+        u=b.high-p.high;v=p.low-b.low
+        plus.append(u if u>v and u>0 else 0);minus.append(v if v>u and v>0 else 0)
+    def wilder(x):
+        if len(x)<n: return []
+        out=[sum(x[:n])]
+        for z in x[n:]: out.append(out[-1]*(n-1)/n+z)
+        return out
+    t,p,m=map(wilder,(tr,plus,minus))
+    if not t: return None
+    pos=[100*a/b if b else 0 for a,b in zip(p,t)]
+    neg=[100*a/b if b else 0 for a,b in zip(m,t)]
+    dx=[100*abs(a-b)/(a+b) if a+b else 0 for a,b in zip(pos,neg)]
+    a=wilder(dx)
+    return {"plus_di":pos[-1],"minus_di":neg[-1],"adx":a[-1]/n if a else None}
+
+def vwap_proxy(bars,n=20):
+    if len(bars)<n: return None
+    w=bars[-n:];v=sum(b.volume for b in w)
+    return sum((b.high+b.low+b.close)/3*b.volume for b in w)/v if v else None
+
 def indicators(s:Series):
     x=[b.close for b in s.bars]
     a,b=ema(x,12),ema(x,26)
@@ -49,6 +82,7 @@ def indicators(s:Series):
             "ma60":sma(x,60)[-1],"macd_dif":dif[-1],"macd_dea":dea[-1],
             "macd_hist":2*(dif[-1]-dea[-1]) if dea[-1] is not None else None,
             "rsi14":rsi(x)[-1],"atr14":atr(s.bars)[-1],
+            "kdj9":kdj(s.bars),"adx14":adx(s.bars),"vwap_typical_proxy20":vwap_proxy(s.bars),
             "boll_upper":mid+2*sd if mid is not None else None,
             "boll_lower":mid-2*sd if mid is not None else None,
             "volume_ratio20":s.bars[-1].volume/mean([b.volume for b in s.bars[-21:-1]]) if len(x)>20 and sum(b.volume for b in s.bars[-21:-1])>0 else None}
@@ -89,10 +123,11 @@ def relative(s,benchmark,n=60):
         raise ValueError("共振分析需同截止日、同口径，至少两个收益样本")
     a={b.day:b.close for b in s.bars};b={v.day:v.close for v in benchmark.bars}
     days=sorted(a.keys()&b.keys())[-n-1:]
-    if len(days)<n+1: return {"samples":len(days)-1,"correlation":None,"beta":None,"relative_return":None}
+    if len(days)<n+1: return {"samples":max(0,len(days)-1),"correlation":None,"beta":None,"relative_return":None}
     x=[a[t]/a[p]-1 for p,t in zip(days,days[1:])]
     y=[b[t]/b[p]-1 for p,t in zip(days,days[1:])]
-    cov=mean((u-mean(x))*(v-mean(y)) for u,v in zip(x,y));sx=pstdev(x);sy=pstdev(y)
+    mx,my=mean(x),mean(y)
+    cov=mean((u-mx)*(v-my) for u,v in zip(x,y));sx=pstdev(x);sy=pstdev(y)
     return {"samples":n,"correlation":cov/(sx*sy) if sx and sy else None,"beta":cov/sy**2 if sy else None,
             "relative_return":a[days[-1]]/a[days[0]]-b[days[-1]]/b[days[0]]}
 

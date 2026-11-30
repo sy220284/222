@@ -22,7 +22,7 @@ def _optional_bool(v):
 def make_bar(row):
     return Bar(date.fromisoformat(str(row["trade_date"])),*(float(row[k]) for k in ("open","high","low","close","volume")),
                suspended=_optional_bool(row.get("suspended")),
-               limit_up=_optional_number(row.get("limit_up")),limit_down=_optional_number(row.get("limit_down")))
+               limit_up=_optional_number(row.get("limit_up")),limit_down=_optional_number(row.get("limit_down")),amount=_optional_number(row.get("amount")))
 
 def csv_series(path, ticker, basis, as_of):
     ticker = symbol(ticker)
@@ -83,6 +83,9 @@ class CNEquity:
                     raise ValueError("缺少精确复权因子")
                 if r.get("data_version")!="v2":
                     raise ValueError("未确认成交量为股的 v2 数据")
+                if basis!="raw":
+                    # CNEquity keeps raw OHLC and appends adj_* columns.
+                    r={**r,**{k:r["adj_"+k] for k in ("open","high","low","close")}}
                 rows.append(make_bar(r))
             offset+=page["returned"]
             if not page["truncated"]:

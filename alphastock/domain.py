@@ -23,6 +23,7 @@ class Bar:
     suspended: bool | None = None
     limit_up: float | None = None
     limit_down: float | None = None
+    amount: float | None = None
     def __post_init__(self):
         if not all(isfinite(x) and x > 0 for x in (self.open,self.high,self.low,self.close)):
             raise ValueError("价格必须为有限正数")
@@ -30,6 +31,8 @@ class Bar:
             raise ValueError("OHLC 关系无效")
         if not isfinite(self.volume) or self.volume < 0:
             raise ValueError("成交量须为非负股数")
+        if self.amount is not None and (not isfinite(self.amount) or self.amount < 0):
+            raise ValueError("成交额须为非负元数")
         for value in (self.limit_up,self.limit_down):
             if value is not None and (not isfinite(value) or value <= 0):
                 raise ValueError("涨跌停价无效")

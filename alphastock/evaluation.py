@@ -2,6 +2,7 @@
 import sqlite3,json
 from datetime import date,datetime,timezone
 from math import isfinite
+from zoneinfo import ZoneInfo
 from .domain import symbol
 
 def connect(path):
@@ -29,9 +30,12 @@ def evaluate(db,ident,series):
     ticker,as_of,horizon,reference,lower,upper,direction,basis,created_at=row
     if series.ticker!=ticker or series.basis!=basis: raise ValueError("核验证券或口径不匹配")
     reference_day=date.fromisoformat(as_of)
+    reference_bars=[b for b in series.bars if b.day==reference_day]
+    if not reference_bars or abs(reference_bars[0].close-reference)>max(0.000001,reference*1e-6):
+        raise ValueError("预测基准价格与核验数据不一致")
     future=[b for b in series.bars if b.day>reference_day]
     if len(future)<horizon: return {"status":"pending","available_bars":len(future)}
     b=future[horizon-1];actual="up" if b.close>reference else "down" if b.close<reference else "flat"
     return {"status":"evaluated","date":b.day.isoformat(),"actual_close":b.close,"direction_correct":actual==direction,
             "interval_covered":lower<=b.close<=upper,"return":b.close/reference-1,"error_to_midpoint":b.close-(lower+upper)/2,
-            "created_at":created_at,"as_of":as_of,"classification":"historical_research" if datetime.fromisoformat(created_at).date()>reference_day else "recorded_prediction"}
+            "created_at":created_at,"as_of":as_of,"classification":"historical_research" if datetime.fromisoformat(created_at)>=datetime.combine(future[0].day,datetime.min.time(),ZoneInfo("Asia/Shanghai")) else "recorded_prediction"}
