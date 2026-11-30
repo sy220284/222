@@ -35,7 +35,6 @@ def run(raw:Series,signal:Series,targets,capital=100000,commission=.0003,stamp=.
             reason=None
             if b.suspended is not False or b.limit_up is None or b.limit_down is None:
                 reason="MISSING_OR_SUSPENDED_EXECUTION_EVIDENCE"
-            elif b.volume<=0: reason="NO_VOLUME"
             elif side=="sell" and entry_day==b.day: reason="T_PLUS_1"
             elif side=="buy" and b.open>=b.limit_up: reason="LIMIT_UP"
             elif side=="sell" and b.open<=b.limit_down: reason="LIMIT_DOWN"

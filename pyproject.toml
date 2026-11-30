@@ -14,3 +14,6 @@ alphastock = "alphastock.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["alphastock*"]
+
+[tool.setuptools.package-data]
+alphastock = ["static/*"]

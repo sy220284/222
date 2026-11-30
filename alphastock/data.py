@@ -96,3 +96,45 @@ class CNEquity:
             raise ValueError("数据截断")
         # Never persist token-bearing endpoint in evidence.
         return Series(ticker,basis,as_of,"CNEquity:daily_bars",tuple(sorted(rows,key=lambda b:b.day)),"v2")
+
+def csv_universe(path,basis,as_of):
+    """Read one file in one pass; no repeated scans per ticker."""
+    with Path(path).open(encoding="utf-8-sig",newline="") as f:
+        reader=csv.DictReader(f)
+        required={"symbol","trade_date","open","high","low","close","volume"}
+        if not required.issubset(reader.fieldnames or []):
+            raise ValueError("CSV 缺少行情列")
+        groups={}
+        for r in reader:
+            if date.fromisoformat(r["trade_date"])<=as_of:
+                ticker=symbol(r["symbol"])
+                groups.setdefault(ticker,[]).append(make_bar(r))
+    if not groups: raise ValueError("截止日无数据")
+    return {k:Series(k,basis,as_of,"csv:"+str(path),tuple(sorted(v,key=lambda b:b.day))) for k,v in groups.items()}
+
+def baostock_series(ticker,basis,start,as_of):
+    """Explicit optional BaoStock source. No fallback to another vendor."""
+    import baostock as bs
+    ticker=symbol(ticker)
+    code,exchange=ticker.split(".")
+    if exchange=="BJ": raise ValueError("BaoStock 适配器不覆盖北交所")
+    flag={"raw":"3","qfq":"2","hfq":"1"}[basis]
+    session=bs.login()
+    if session.error_code!="0": raise RuntimeError(session.error_msg)
+    try:
+        rs=bs.query_history_k_data_plus(exchange.lower()+"."+code,
+            "date,code,open,high,low,close,volume,amount,tradestatus",
+            start_date=start.isoformat(),end_date=as_of.isoformat(),frequency="d",adjustflag=flag)
+        if rs.error_code!="0": raise RuntimeError(rs.error_msg)
+        bars=[]
+        while rs.next():
+            r=dict(zip(rs.fields,rs.get_row_data(),strict=True))
+            if r["code"]!=exchange.lower()+"."+code: raise ValueError("返回了不同证券")
+            # Suspension must be retained, but missing OHLC cannot be synthesized.
+            r["trade_date"]=r["date"]
+            r["suspended"]={"1":False,"0":True}[r["tradestatus"]]
+            bars.append(make_bar(r))
+        if rs.error_code!="0": raise RuntimeError(rs.error_msg)
+        return Series(ticker,basis,as_of,"BaoStock:daily",tuple(bars))
+    finally:
+        bs.logout()

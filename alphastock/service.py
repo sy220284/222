@@ -1,0 +1,48 @@
+"""Application layer: CLI, local Web and MCP all use the same implementations."""
+from datetime import date
+from .analysis import report
+from .waves import candidates
+from .screening import screen
+from .backtest import run,ma_cross
+from .walkforward import walkforward
+from .market import Pool,sentiment
+from .portfolio import risk
+
+class Workbench:
+    def __init__(self,adjusted,raw=None):
+        if not adjusted: raise ValueError("没有研究数据")
+        self.adjusted=adjusted;self.raw=raw or {}
+    def catalog(self):
+        return [{"symbol":k,"as_of":s.as_of.isoformat(),"last_bar":s.bars[-1].day.isoformat(),"basis":s.basis,
+                 "source":s.source,"bars":len(s.bars),"raw_available":k in self.raw} for k,s in sorted(self.adjusted.items())]
+    def _get(self,ticker,as_of=None):
+        s=self.adjusted[ticker.upper()]
+        return s.prefix(date.fromisoformat(as_of)) if as_of else s
+    def analyze(self,ticker,as_of=None,benchmark=None):
+        s=self._get(ticker,as_of);b=self._get(benchmark,as_of) if benchmark else None
+        out=report(s,b)
+        out["wave_candidates"]=candidates(s)
+        out["chart"]=[{"day":v.day.isoformat(),"open":v.open,"high":v.high,"low":v.low,"close":v.close,"volume":v.volume} for v in s.bars]
+        return out
+    def screen(self,as_of=None,limit=20):
+        return screen([self._get(t,as_of) for t in self.adjusted],limit)
+    def _pair(self,ticker,as_of):
+        s=self._get(ticker,as_of)
+        raw=self.raw.get(s.ticker)
+        if raw is None: raise ValueError("没有用于成交的原始行情")
+        return raw.prefix(s.as_of),s
+    def backtest(self,ticker,as_of=None,short=5,long=20):
+        raw,s=self._pair(ticker,as_of)
+        return run(raw,s,ma_cross(s,short,long))
+    def walkforward(self,ticker,as_of=None,train=120,test=30):
+        raw,s=self._pair(ticker,as_of)
+        return walkforward(raw,s,train,test)
+    def portfolio(self,weights,as_of=None,benchmark=None):
+        return risk({t:self._get(t,as_of) for t in weights},weights,self._get(benchmark,as_of) if benchmark else None)
+
+    def dispatch(self,name,arguments):
+        # No arbitrary methods, file paths, subprocesses or order submission.
+        methods={"catalog":self.catalog,"analyze":self.analyze,"screen":self.screen,"backtest":self.backtest,
+                 "walkforward":self.walkforward,"portfolio":self.portfolio}
+        if name not in methods: raise ValueError("未知或未授权工具")
+        return methods[name](**arguments)

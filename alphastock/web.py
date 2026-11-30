@@ -1,0 +1,39 @@
+"""Loopback-only read-only workbench for configured local data.
+No remote file paths, credentials or trade endpoints.
+"""
+from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
+from urllib.parse import urlsplit,parse_qs
+import json
+from importlib.resources import files
+
+def make_handler(workbench):
+    class Handler(BaseHTTPRequestHandler):
+        def reply(self,status,body,kind="application/json; charset=utf-8"):
+            self.send_response(status);self.send_header("Content-Type",kind)
+            self.send_header("Cache-Control","no-store");self.send_header("X-Content-Type-Options","nosniff")
+            self.send_header("Content-Security-Policy","default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'")
+            self.end_headers();self.wfile.write(body)
+        def json(self,status,value): self.reply(status,json.dumps(value,ensure_ascii=False,allow_nan=False).encode())
+        def do_GET(self):
+            if self.headers.get("Host") not in (f"127.0.0.1:{self.server.server_port}",f"localhost:{self.server.server_port}"):
+                self.json(403,{"error":"Invalid Host"});return
+            u=urlsplit(self.path)
+            if u.path in ("/","/app.js","/style.css"):
+                name,kind={"/":("index.html","text/html; charset=utf-8"),"/app.js":("app.js","text/javascript; charset=utf-8"),"/style.css":("style.css","text/css; charset=utf-8")}[u.path]
+                self.reply(200,files("alphastock").joinpath("static",name).read_bytes(),kind);return
+            q=parse_qs(u.query)
+            try:
+                if u.path=="/api/catalog": result=workbench.catalog()
+                elif u.path=="/api/analyze": result=workbench.analyze(q["ticker"][0],q.get("as_of",[None])[0],q.get("benchmark",[None])[0])
+                elif u.path=="/api/screen": result=workbench.screen(q.get("as_of",[None])[0],int(q.get("limit",[20])[0]))
+                elif u.path=="/api/backtest": result=workbench.backtest(q["ticker"][0],q.get("as_of",[None])[0],int(q.get("short",[5])[0]),int(q.get("long",[20])[0]))
+                elif u.path=="/api/walkforward": result=workbench.walkforward(q["ticker"][0],q.get("as_of",[None])[0],int(q.get("train",[120])[0]),int(q.get("test",[30])[0]))
+                else: self.json(404,{"error":"未知路径"});return
+                self.json(200,result)
+            except (ValueError,KeyError,TypeError,ArithmeticError) as e: self.json(400,{"error":str(e)})
+    return Handler
+
+def serve(workbench,port=8765):
+    with ThreadingHTTPServer(("127.0.0.1",port),make_handler(workbench)) as server:
+        print(f"http://127.0.0.1:{server.server_port}",flush=True)
+        server.serve_forever()
