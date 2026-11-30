@@ -1,0 +1,24 @@
+name: Kronos真实权重推理验收
+on:
+  workflow_dispatch:
+  push:
+    branches: ['integration/**']
+    paths: ['.github/workflows/kronos.yml','scripts/kronos_probe.py','alphastock/model_runtime.py']
+permissions:
+  contents: read
+jobs:
+  kronos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: |
+          git clone --no-checkout https://github.com/shiyu-coder/Kronos.git "$RUNNER_TEMP/kronos"
+          git -C "$RUNNER_TEMP/kronos" checkout 67b630e67f6a18c9e9be918d9b4337c960db1e9a
+          python -m pip install -e .
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -r "$RUNNER_TEMP/kronos/requirements.txt"
+      - run: python scripts/kronos_probe.py "$RUNNER_TEMP/kronos"

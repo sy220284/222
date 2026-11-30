@@ -6,7 +6,7 @@ from .integrations import alphasift_screen
 
 def main():
     p=argparse.ArgumentParser(prog="alphastock")
-    p.add_argument("action",choices=["analyze","backtest","screen","walkforward","portfolio","web","mcp","alphasift","forecast","record","evaluate","predictions","market","fundamentals","vibe","vibe-config","quotes","flows","sectors","train","snapshot"])
+    p.add_argument("action",choices=["analyze","backtest","screen","walkforward","portfolio","web","mcp","alphasift","forecast","record","evaluate","predictions","market","fundamentals","vibe","vibe-config","quotes","flows","sectors","train","snapshot","kronos","fingpt","research"])
     p.add_argument("--symbol");p.add_argument("--as-of",type=date.fromisoformat)
     p.add_argument("--basis",choices=["raw","qfq","hfq"])
     src=p.add_mutually_exclusive_group();src.add_argument("--csv");src.add_argument("--cne-url");src.add_argument("--baostock",action="store_true");src.add_argument("--akshare",action="store_true")
@@ -17,9 +17,15 @@ def main():
     p.add_argument("--horizon",type=int,default=5);p.add_argument("--ledger");p.add_argument("--prediction-id",type=int)
     p.add_argument("--market-json");p.add_argument("--tool");p.add_argument("--arguments",default="{}")
     p.add_argument("--sector");p.add_argument("--train-end",type=date.fromisoformat);p.add_argument("--valid-end",type=date.fromisoformat);p.add_argument("--test-end",type=date.fromisoformat)
-    p.add_argument("--backend",choices=["lightgbm","ridge"],default="lightgbm");p.add_argument("--evidence-db")
+    p.add_argument("--backend",choices=["lightgbm","ridge","qlib"],default="lightgbm");p.add_argument("--evidence-db")
+    p.add_argument("--workspace");p.add_argument("--kronos-checkout");p.add_argument("--future-sessions");p.add_argument("--paths",type=int,default=10)
+    p.add_argument("--model-dir");p.add_argument("--texts");p.add_argument("--llm-endpoint");p.add_argument("--llm-model")
     a=p.parse_args()
-    if a.action in ("quotes","flows","sectors"):
+    if a.action=="fingpt":
+        from .model_runtime import fingpt_local
+        if not(a.model_dir and a.texts): p.error("需要本地已授权模型与JSON文本文件")
+        with open(a.texts,encoding="utf-8") as f: result=fingpt_local(json.load(f),a.model_dir)
+    elif a.action in ("quotes","flows","sectors"):
         from .providers import quotes,flows,sector_snapshot
         if a.action=="quotes": result=quotes()
         elif a.action=="sectors": result=sector_snapshot()
@@ -74,7 +80,11 @@ def main():
         if a.action=="train":
             from .learning import train,predict
             if not(a.train_end and a.valid_end and a.test_end): p.error("需要独立训练、校准、测试日期")
-            model,report=train(list(adjusted.values()),a.horizon,a.train_end,a.valid_end,a.test_end,a.backend)
+            if a.backend=="qlib":
+                from .qlib_runtime import train_qlib
+                if not a.workspace: p.error("Qlib 需要 --workspace 记录训练产物")
+                model,report=train_qlib(list(adjusted.values()),a.horizon,a.train_end,a.valid_end,a.test_end,a.workspace)
+            else: model,report=train(list(adjusted.values()),a.horizon,a.train_end,a.valid_end,a.test_end,a.backend)
             result={"evaluation":report,"predictions":[predict(model,s,report) for s in adjusted.values() if s.bars[-1].day==s.as_of]}
         elif a.action=="snapshot":
             if not a.evidence_db: p.error("需要 --evidence-db")
@@ -92,6 +102,17 @@ def main():
             elif a.action=="backtest": result=w.backtest(a.symbol,short=a.short,long=a.long)
             elif a.action=="walkforward": result=w.walkforward(a.symbol,train=a.train,test=a.test)
             elif a.action=="forecast": result=w.forecast(a.symbol,horizon=a.horizon)
+            elif a.action=="kronos":
+                from .model_runtime import kronos
+                if not(a.kronos_checkout and a.future_sessions): p.error("需要已审查的Kronos源码目录和真实交易日历JSON")
+                with open(a.future_sessions,encoding="utf-8") as f: days=[date.fromisoformat(d) for d in json.load(f)]
+                result=kronos(w._get(a.symbol),days,a.kronos_checkout,a.paths)
+            elif a.action=="research":
+                from .research import build,synthesize
+                result=build(w,a.symbol,benchmark=a.benchmark,sector=a.sector,db_path=a.evidence_db)
+                if a.llm_endpoint or a.llm_model:
+                    if not(a.llm_endpoint and a.llm_model): p.error("需要模型接口及模型名")
+                    result=synthesize(result,a.llm_endpoint,a.llm_model,os.environ.get("ALPHASTOCK_LLM_KEY"))
             else:
                 from .evaluation import connect,record,persist_outcome
                 if not a.ledger: p.error("需要 --ledger")

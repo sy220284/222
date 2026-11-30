@@ -36,3 +36,8 @@ BaoStock 可选依赖：单独安装 baostock，再用 --baostock --start ...；
 - vibe-config --csv FILE --basis hfq --as-of DATE：输出 Vibe-Trading 外部 MCP 配置，不写入用户已有配置。
 - vibe --tool get_fund_flow --arguments JSON：需独立安装 Vibe-Trading 和 MCP Python SDK，参数以其 tools/list 为准；只读白名单，不启动 swarm、不下单。
 外部服务实测、训练模型及真实数据授权仍待验证。
+
+## 扩展研究运行
+详细见 [数据和模型](docs/DATA-AND-LEARNING.zh-CN.md) 及 [交易规则](docs/TRADE-RULES.zh-CN.md)。
+`pip install -e '.[data,quant]'` 启用 AKShare 和实际 LightGBM/Ridge 训练；`.[qlib,quant]` 启用 Qlib 训练。
+`alphastock train --backend qlib --workspace WORKDIR ...` 保存原生 LightGBM 模型及校准、测试结果。Kronos 需检出已审查 commit 67b630e... 并安装其依赖，使用 `kronos --kronos-checkout PATH --future-sessions JSON`（同时提供行情输入）。FinGPT 本地推理需要用户合法获得、已合并的 safetensors 权重（不自动下载受限基础模型）。`research` 统一证据输出，可显式配置兼容 Chat Completions 的模型接口；不启动子代理，不执行交易。自动化真实行情探测及模型权重运行单独显示成功或失败，不用合成数据冒充实际市场效果。
