@@ -20,9 +20,14 @@ def _optional_bool(v):
     raise ValueError("suspended 须为 true/false 或 1/0")
 
 def make_bar(row):
+    band=None
+    if row.get("session_kind") and row.get("symbol") and row.get("limit_up") in (None,"") and row.get("limit_down") in (None,""):
+        from .rules import derive_band
+        band=derive_band(row["symbol"],date.fromisoformat(str(row["trade_date"])),_optional_number(row.get("reference_price")),risk_warning=_optional_bool(row.get("risk_warning")),session_kind=row["session_kind"])
     return Bar(date.fromisoformat(str(row["trade_date"])),*(float(row[k]) for k in ("open","high","low","close","volume")),
                suspended=_optional_bool(row.get("suspended")),
-               limit_up=_optional_number(row.get("limit_up")),limit_down=_optional_number(row.get("limit_down")),amount=_optional_number(row.get("amount")))
+               limit_up=band.upper if band else _optional_number(row.get("limit_up")),limit_down=band.lower if band else _optional_number(row.get("limit_down")),amount=_optional_number(row.get("amount")),
+               unlimited=band.unlimited if band else (_optional_bool(row.get("unlimited")) is True),opening_volume=_optional_number(row.get("opening_volume")))
 
 def csv_series(path, ticker, basis, as_of):
     ticker = symbol(ticker)
@@ -100,6 +105,9 @@ class CNEquity:
                 if basis!="raw":
                     # CNEquity keeps raw OHLC and appends adj_* columns.
                     r={**r,**{k:r["adj_"+k] for k in ("open","high","low","close")}}
+                    # Execution evidence belongs to raw prices only.
+                    for k in ("limit_up","limit_down","reference_price","session_kind","unlimited","opening_volume"):
+                        r.pop(k,None)
                 rows.append(make_bar(r))
             offset+=page["returned"]
             if not page["truncated"]:

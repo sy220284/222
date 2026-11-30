@@ -24,6 +24,8 @@ class Bar:
     limit_up: float | None = None
     limit_down: float | None = None
     amount: float | None = None
+    unlimited: bool = False
+    opening_volume: float | None = None
     def __post_init__(self):
         if not all(isfinite(x) and x > 0 for x in (self.open,self.high,self.low,self.close)):
             raise ValueError("价格必须为有限正数")
@@ -33,6 +35,10 @@ class Bar:
             raise ValueError("成交量须为非负股数")
         if self.amount is not None and (not isfinite(self.amount) or self.amount < 0):
             raise ValueError("成交额须为非负元数")
+        if type(self.unlimited) is not bool or (self.unlimited and (self.limit_up is not None or self.limit_down is not None)):
+            raise ValueError("无涨跌幅状态与限价冲突")
+        if self.opening_volume is not None and (not isfinite(self.opening_volume) or self.opening_volume<0):
+            raise ValueError("开盘成交量无效")
         for value in (self.limit_up,self.limit_down):
             if value is not None and (not isfinite(value) or value <= 0):
                 raise ValueError("涨跌停价无效")
@@ -59,4 +65,6 @@ class Series:
     def prefix(self, day: date):
         if day > self.as_of:
             raise ValueError("研究截止日超出数据范围")
+        if self.basis=="qfq" and day!=self.as_of:
+            raise ValueError("前复权锚点不随切片自动重建；历史研究使用后复权或重新查询该日锚点")
         return Series(self.ticker,self.basis,day,self.source,tuple(b for b in self.bars if b.day <= day),self.dataset_version)

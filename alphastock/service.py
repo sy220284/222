@@ -18,10 +18,12 @@ class Workbench:
     def _get(self,ticker,as_of=None):
         s=self.adjusted[ticker.upper()]
         return s.prefix(date.fromisoformat(as_of)) if as_of else s
-    def analyze(self,ticker,as_of=None,benchmark=None):
+    def analyze(self,ticker,as_of=None,benchmark=None,sector=None):
         s=self._get(ticker,as_of);b=self._get(benchmark,as_of) if benchmark else None
         out=report(s,b)
         out["wave_candidates"]=candidates(s)
+        from .multiscale import analyze_scales
+        out["multi_scale"]=analyze_scales(s,b,self._get(sector,as_of) if sector else None)
         out["chart"]=[{"day":v.day.isoformat(),"open":v.open,"high":v.high,"low":v.low,"close":v.close,"volume":v.volume} for v in s.bars]
         return out
     def screen(self,as_of=None,limit=20):
