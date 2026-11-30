@@ -90,10 +90,10 @@ def breadth(ak=None):
             "warning":"当前市场快照，不将缺失报价算作平盘"}
 
 def _pool_raw(endpoint,day,request=None):
-    import requests
     if endpoint not in ("getTopicZTPool","getTopicZBPool","getTopicDTPool","getYesterdayZTPool"):
         raise ValueError("未授权的涨停池端点")
     if request is None:
+        import requests
         request=requests.get
     want=day.strftime("%Y%m%d")
     response=request("https://push2ex.eastmoney.com/"+endpoint,params={"ut":"7eea3edcaed734bea9cbfc24409ed989",

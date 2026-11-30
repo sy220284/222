@@ -73,6 +73,9 @@ class Workspace:
             if name=="minute-replay":
                 from .minute import from_json
                 return from_json(a)
+            if name=="vibe":
+                from .vibe import query
+                return query(a["tool"],a.get("arguments",{}))
             if name=="alphasift":
                 from .integrations import alphasift_screen
                 return alphasift_screen(a.get("strategy","balanced_alpha"),a.get("limit",20))

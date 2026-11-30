@@ -39,6 +39,12 @@ def make_handler(workbench):
             if u.path=="/api/session":self.json(200,{"token":token});return
             q=parse_qs(u.query)
             try:
+                if hasattr(workbench,"workbench") and u.path.startswith("/api/"):
+                    action=u.path.rsplit("/",1)[1]
+                    if action not in ("catalog","analyze","screen","backtest","walkforward"):
+                        self.json(404,{"error":"未知路径"});return
+                    args={k:(int(v[0]) if k in ("limit","short","long","train","test") else v[0]) for k,v in q.items()}
+                    self.json(200,workbench.dispatch(action,args));return
                 if u.path=="/api/catalog": result=workbench.catalog()
                 elif u.path=="/api/analyze": result=workbench.analyze(q["ticker"][0],q.get("as_of",[None])[0],q.get("benchmark",[None])[0])
                 elif u.path=="/api/screen": result=workbench.screen(q.get("as_of",[None])[0],int(q.get("limit",[20])[0]))

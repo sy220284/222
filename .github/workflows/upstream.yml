@@ -1,0 +1,46 @@
+name: 上游真实联调
+on:
+  workflow_dispatch:
+  push:
+    branches: ["integration/**"]
+    paths:
+      - ".github/workflows/upstream.yml"
+      - "scripts/upstream_probe.py"
+permissions:
+  contents: read
+jobs:
+  vibe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install -e '.[vibe]'
+      - run: python scripts/upstream_probe.py vibe
+  alphasift:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install -e '.[screen]'
+      - run: python scripts/upstream_probe.py alphasift
+  cnequity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install -e . cnequity==0.26.0
+      - run: cne init --profile demo
+      - run: |
+          cne mcp --config configs/cnequity.demo.toml --http --token ci-local-test > /tmp/cne.log 2>&1 &
+          PID=$!
+          trap 'kill "$PID" 2>/dev/null || true; cat /tmp/cne.log' EXIT
+          CNE_TOKEN=ci-local-test python scripts/upstream_probe.py cnequity
