@@ -20,7 +20,7 @@ def train_qlib(universe,horizon,train_end,valid_end,test_end,workspace):
     # Handler uses static verified input, never queries a different Qlib data provider.
     qlib.init(provider_uri=str(path/"unused_provider"),region="cn",
               exp_manager={"class":"MLflowExpManager","module_path":"qlib.workflow.expm",
-                           "kwargs":{"uri":(path/"mlruns").as_uri(),"default_exp_name":"alphastock"}})
+                           "kwargs":{"uri":"sqlite:///"+str(path/"mlflow.sqlite3"),"default_exp_name":"alphastock"}})
     rows=tr+va+te
     idx=pd.MultiIndex.from_tuples([(pd.Timestamp(r["day"]),r["symbol"]) for r in rows],names=["datetime","instrument"])
     cols=pd.MultiIndex.from_tuples([("feature",k) for k in FEATURES]+[("label","return")])
@@ -51,7 +51,7 @@ def train_qlib(universe,horizon,train_end,valid_end,test_end,workspace):
             "input_digests":{s.ticker:hashlib.sha256(canonical(series_payload(s)).encode()).hexdigest() for s in universe},
             "limitations":["验证集同时用于早停及区间估计；需要独立最终测试","股票池历史覆盖由调用方保证"]}
     # The native booster supports numerical feature inference without arbitrary pickle.
-    model_path=path/"qlib-lightgbm.txt"
+    model_path=path/("qlib-lightgbm-"+hashlib.sha256(canonical(report).encode()).hexdigest()[:16]+".txt")
     model.model.save_model(str(model_path))
     report["artifact"]={"path":str(model_path),"sha256":hashlib.sha256(model_path.read_bytes()).hexdigest()}
     return model.model,report

@@ -89,6 +89,6 @@ def predict(model,series,metadata):
     p=float(model.predict([f[-1][2]])[0]);radius=metadata["residual_radius"];ref=series.bars[-1].close
     if not isfinite(p) or p<=-1: raise ValueError("预测结果不合法")
     return {"symbol":series.ticker,"as_of":series.as_of.isoformat(),"horizon":metadata["horizon"],"predicted_return":p,
-            "reference":ref,"lower":max(0,ref*(1+p-radius)),"upper":ref*(1+p+radius),
+            "reference":ref,"lower":max(0.000001,ref*(1+p-radius)),"upper":ref*(1+p+radius),
             "direction":"up" if p>0 else "down" if p<0 else "flat","model":metadata["model_version"]+":"+metadata["backend"],
             "warning":"经验误差区间，非确定目标价"}

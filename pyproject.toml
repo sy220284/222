@@ -19,7 +19,7 @@ include = ["alphastock*"]
 alphastock = ["static/*"]
 
 [project.optional-dependencies]
-data = ["akshare==1.20.70", "baostock"]
+data = ["akshare==1.20.70", "baostock==0.9.4"]
 quant = ["lightgbm>=4.5,<5", "scikit-learn>=1.5,<2"]
 vibe = ["vibe-trading-ai==0.1.19", "mcp>=1.30,<2"]
 screen = ["alphasift==0.3.2"]
