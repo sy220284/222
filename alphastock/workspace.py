@@ -109,7 +109,8 @@ class Workspace:
                     from .qlib_runtime import train_qlib
                     model,report=train_qlib(*params,self.root/"models")
                 else:model,report=train(*params,a["backend"])
-                from .model_registry import register
+                from .model_registry import register,admission
+                report={**report,"admission":admission(report)}
                 model_id=register(self.root,model,report)
                 result={"model_id":model_id,"evaluation":report,"predictions":[predict(model,s,report) for s in w.adjusted.values() if s.bars[-1].day==s.as_of]}
             elif name=="kronos":
@@ -118,7 +119,17 @@ class Workspace:
                 result=kronos(w._get(a["ticker"],a.get("as_of")),[date.fromisoformat(x) for x in a["future_sessions"]],self.config["kronos_checkout"],a.get("paths",10))
             elif name=="research":
                 from .research import build,synthesize
-                result=build(w,a["ticker"],a.get("as_of"),a.get("benchmark"),a.get("sector"),db_path=self.path)
+                selected=a.get("sources",[])
+                allowed={"flows","chip","dragon-tiger","announcements","news","fundamentals"}
+                if not isinstance(selected,list) or any(x not in allowed for x in selected):raise ValueError("研究证据来源无效")
+                s=w._get(a["ticker"],a.get("as_of"));extras={};failures={}
+                for name in dict.fromkeys(selected):
+                    try:
+                        extras[name]=self.dispatch(name,{"ticker":s.ticker,"as_of":s.as_of.isoformat(),"start":a.get("start",s.bars[0].day.isoformat())})
+                    except (ValueError,RuntimeError,ImportError,OSError) as e:
+                        failures[name]=str(e)[:300]
+                result=build(w,s.ticker,s.as_of.isoformat(),a.get("benchmark"),a.get("sector"),extra=extras,db_path=self.path)
+                result["unavailable_sources"]=failures
                 if a.get("interpret"):
                     if not self.config["llm_endpoint"] or not self.config["llm_model"]:raise ValueError("启动时尚未配置大模型")
                     result=synthesize(result,self.config["llm_endpoint"],self.config["llm_model"],os.environ.get("ALPHASTOCK_LLM_KEY"))

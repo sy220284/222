@@ -47,6 +47,7 @@ def train_qlib(universe,horizon,train_end,valid_end,test_end,workspace):
             "test":{"mae":mean(abs(a-b) for a,b in zip(pred,truth)),
                     "baseline_mae":mean(abs(mean(x["y"] for x in tr)-b) for b in truth),
                     "ic":_corr(pred,truth),"direction_accuracy":mean((a>0)==(b>0) for a,b in zip(pred,truth)),
+                    "baseline_direction_accuracy":mean((mean(x["y"] for x in tr)>0)==(b>0) for b in truth),
                     "interval_coverage":mean(abs(a-b)<=radius for a,b in zip(pred,truth))},
             "input_digests":{s.ticker:hashlib.sha256(canonical(series_payload(s)).encode()).hexdigest() for s in universe},
             "limitations":["验证集同时用于早停及区间估计；需要独立最终测试","股票池历史覆盖由调用方保证"]}

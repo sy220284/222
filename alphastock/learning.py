@@ -76,6 +76,7 @@ def train(universe,horizon,train_end,valid_end,test_end,backend="lightgbm"):
             "test":{"mae":mean(abs(p-y) for p,y in zip(tp,actual)),
                     "baseline_mae":mean(abs(baseline-y) for y in actual),
                     "direction_accuracy":mean((p>0)==(y>0) for p,y in zip(tp,actual)),
+                    "baseline_direction_accuracy":mean((baseline>0)==(y>0) for y in actual),
                     "ic":_corr(tp,actual),"interval_coverage":mean(abs(p-y)<=radius for p,y in zip(tp,actual))},
             "residual_radius":radius,"input_digests":{s.ticker:hashlib.sha256(canonical(series_payload(s)).encode()).hexdigest() for s in universe},
             "model_version":"supervised-return-v1","limitations":["输入股票池可能有幸存者偏差；需历史成分和退市股","区间为校准样本经验残差，不承诺未来覆盖率","未以交易成本评估可实现收益"]}
