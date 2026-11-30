@@ -57,6 +57,9 @@ class Workspace:
                     s=CNEquity(self.config["cne_url"],os.environ.get("CNE_TOKEN")).bars(ticker,basis,start,end)
                 else:raise ValueError("未知行情源")
                 return self.save([s])
+            if name=="models":
+                from .model_registry import catalog
+                return catalog(self.root)
             if name=="predictions":
                 with closing(evaluation.connect(self.ledger)) as db:return {"records":evaluation.list_predictions(db),"statistics":evaluation.statistics(db)}
             if name in ("quotes","sectors","concepts","breadth"):
@@ -96,7 +99,9 @@ class Workspace:
                     from .qlib_runtime import train_qlib
                     model,report=train_qlib(*params,self.root/"models")
                 else:model,report=train(*params,a["backend"])
-                result={"evaluation":report,"predictions":[predict(model,s,report) for s in w.adjusted.values() if s.bars[-1].day==s.as_of]}
+                from .model_registry import register
+                model_id=register(self.root,model,report)
+                result={"model_id":model_id,"evaluation":report,"predictions":[predict(model,s,report) for s in w.adjusted.values() if s.bars[-1].day==s.as_of]}
             elif name=="kronos":
                 from .model_runtime import kronos
                 if not self.config["kronos_checkout"]:raise ValueError("启动时尚未配置已审查的 Kronos 源码")
@@ -107,8 +112,14 @@ class Workspace:
                 if a.get("interpret"):
                     if not self.config["llm_endpoint"] or not self.config["llm_model"]:raise ValueError("启动时尚未配置大模型")
                     result=synthesize(result,self.config["llm_endpoint"],self.config["llm_model"],os.environ.get("ALPHASTOCK_LLM_KEY"))
+            elif name=="model-predict":
+                from .model_registry import infer
+                result=infer(self.root,a["model_id"],w._get(a["ticker"],a.get("as_of")))
             elif name=="record":
-                f=w.forecast(a["ticker"],a.get("as_of"),a.get("horizon",5))
+                if a.get("model_id"):
+                    from .model_registry import infer
+                    f=infer(self.root,a["model_id"],w._get(a["ticker"],a.get("as_of")))
+                else:f=w.forecast(a["ticker"],a.get("as_of"),a.get("horizon",5))
                 with closing(evaluation.connect(self.ledger)) as db:
                     ident=evaluation.record(db,**{k:f[k] for k in ("ticker","as_of","horizon","reference","lower","upper","direction","basis","model","evidence")})
                 result={**f,"prediction_id":ident}

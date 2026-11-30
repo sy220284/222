@@ -37,7 +37,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: python -m pip install -e . cnequity==0.26.0
+      - run: python -m pip install -e . 'cnequity @ git+https://github.com/rootSunc/CNEquity.git@871b5bfd6895068757a33d4fd55408386d058ae4'
       - run: cne init --profile demo
       - run: |
           cne mcp --config configs/cnequity.demo.toml --http --token ci-local-test > /tmp/cne.log 2>&1 &

@@ -1,0 +1,48 @@
+"""Actual browser: start empty, import data, analyze, persist and reload."""
+import tempfile,threading
+from http.server import ThreadingHTTPServer
+from datetime import date,timedelta
+from pathlib import Path
+from alphastock.web import make_handler
+from alphastock.workspace import Workspace
+from playwright.sync_api import sync_playwright
+
+with tempfile.TemporaryDirectory() as tmp:
+    root=Path(tmp)
+    fixture=root/"data.csv"
+    lines=["symbol,trade_date,open,high,low,close,volume"]
+    for i in range(150):
+        d=date(2024,1,1)+timedelta(days=i);p=10+i/100
+        lines.append(f"600519.SH,{d},{p},{p},{p},{p},1000")
+    fixture.write_text("\n".join(lines),encoding="utf-8")
+    with ThreadingHTTPServer(("127.0.0.1",0),make_handler(Workspace(root/"work"))) as server:
+        thread=threading.Thread(target=server.serve_forever);thread.start()
+        try:
+            with sync_playwright() as p:
+                browser=p.chromium.launch(headless=True)
+                page=browser.new_page(viewport={"width":1280,"height":900})
+                page.goto(f"http://127.0.0.1:{server.server_port}")
+                page.get_by_text("工作区已加载",exact=True).wait_for()
+                page.get_by_role("button",name="导入 CSV",exact=True).click()
+                page.locator("#asof").fill(d.isoformat())
+                page.locator('input[type=file]').set_input_files(str(fixture))
+                page.get_by_role("button",name="执行研究").click()
+                page.get_by_text("操作完成",exact=True).wait_for()
+                page.locator("#ticker").fill("600519.SH")
+                page.get_by_role("button",name="技术与波浪",exact=True).click()
+                page.get_by_role("button",name="执行研究").click()
+                page.get_by_text("操作完成",exact=True).wait_for()
+                assert page.locator("canvas").count()==1
+                page.get_by_role("button",name="记录预测",exact=True).click()
+                page.get_by_role("button",name="执行研究").click()
+                page.get_by_text("操作完成",exact=True).wait_for()
+                page.reload()
+                page.get_by_text("工作区已加载",exact=True).wait_for()
+                page.get_by_role("button",name="预测台账",exact=True).click()
+                page.get_by_role("button",name="执行研究").click()
+                page.get_by_text("操作完成",exact=True).wait_for()
+                assert page.locator("#content").get_by_text("600519.SH",exact=True).count()>0
+                page.set_viewport_size({"width":390,"height":844})
+                assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+                browser.close()
+        finally:server.shutdown();thread.join()
