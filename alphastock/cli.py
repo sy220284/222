@@ -6,18 +6,27 @@ from .integrations import alphasift_screen
 
 def main():
     p=argparse.ArgumentParser(prog="alphastock")
-    p.add_argument("action",choices=["analyze","backtest","screen","walkforward","portfolio","web","mcp","alphasift","forecast","record","evaluate","predictions","market","fundamentals","vibe","vibe-config"])
+    p.add_argument("action",choices=["analyze","backtest","screen","walkforward","portfolio","web","mcp","alphasift","forecast","record","evaluate","predictions","market","fundamentals","vibe","vibe-config","quotes","flows","sectors","train","snapshot"])
     p.add_argument("--symbol");p.add_argument("--as-of",type=date.fromisoformat)
     p.add_argument("--basis",choices=["raw","qfq","hfq"])
-    src=p.add_mutually_exclusive_group();src.add_argument("--csv");src.add_argument("--cne-url");src.add_argument("--baostock",action="store_true")
+    src=p.add_mutually_exclusive_group();src.add_argument("--csv");src.add_argument("--cne-url");src.add_argument("--baostock",action="store_true");src.add_argument("--akshare",action="store_true")
     p.add_argument("--start",type=date.fromisoformat);p.add_argument("--raw-csv");p.add_argument("--benchmark")
     p.add_argument("--short",type=int,default=5);p.add_argument("--long",type=int,default=20);p.add_argument("--train",type=int,default=120);p.add_argument("--test",type=int,default=30)
     p.add_argument("--limit",type=int,default=20);p.add_argument("--weights");p.add_argument("--port",type=int,default=8765)
     p.add_argument("--strategy",default="balanced_alpha")
     p.add_argument("--horizon",type=int,default=5);p.add_argument("--ledger");p.add_argument("--prediction-id",type=int)
     p.add_argument("--market-json");p.add_argument("--tool");p.add_argument("--arguments",default="{}")
+    p.add_argument("--sector");p.add_argument("--train-end",type=date.fromisoformat);p.add_argument("--valid-end",type=date.fromisoformat);p.add_argument("--test-end",type=date.fromisoformat)
+    p.add_argument("--backend",choices=["lightgbm","ridge"],default="lightgbm");p.add_argument("--evidence-db")
     a=p.parse_args()
-    if a.action=="vibe":
+    if a.action in ("quotes","flows","sectors"):
+        from .providers import quotes,flows,sector_snapshot
+        if a.action=="quotes": result=quotes()
+        elif a.action=="sectors": result=sector_snapshot()
+        else:
+            if not(a.symbol and a.start and a.as_of): p.error("需要证券、起止日期")
+            result=flows(a.symbol,a.start,a.as_of)
+    elif a.action=="vibe":
         from .vibe import query
         if not a.tool: p.error("需要 --tool")
         result=query(a.tool,json.loads(a.arguments))
@@ -47,8 +56,12 @@ def main():
         if a.csv:
             adjusted=csv_universe(a.csv,a.basis,a.as_of)
         else:
-            if not a.symbol or not a.start or not(a.cne_url or a.baostock): p.error("需要数据源、--symbol、--start")
-            series=CNEquity(a.cne_url,os.environ.get("CNE_TOKEN")).bars(a.symbol,a.basis,a.start,a.as_of) if a.cne_url else baostock_series(a.symbol,a.basis,a.start,a.as_of)
+            if not a.symbol or not a.start or not(a.cne_url or a.baostock or a.akshare): p.error("需要数据源、--symbol、--start")
+            if a.akshare:
+                from .providers import daily
+                series=daily(a.symbol,a.basis,a.start,a.as_of)
+            elif a.cne_url: series=CNEquity(a.cne_url,os.environ.get("CNE_TOKEN")).bars(a.symbol,a.basis,a.start,a.as_of)
+            else: series=baostock_series(a.symbol,a.basis,a.start,a.as_of)
             adjusted={series.ticker:series}
         raw=csv_universe(a.raw_csv,"raw",a.as_of) if a.raw_csv else None
         w=Workbench(adjusted,raw)
@@ -58,13 +71,24 @@ def main():
         if a.action=="mcp":
             from .mcp import serve
             serve(w);return
-        if a.action=="screen": result=w.screen(limit=a.limit)
+        if a.action=="train":
+            from .learning import train,predict
+            if not(a.train_end and a.valid_end and a.test_end): p.error("需要独立训练、校准、测试日期")
+            model,report=train(list(adjusted.values()),a.horizon,a.train_end,a.valid_end,a.test_end,a.backend)
+            result={"evaluation":report,"predictions":[predict(model,s,report) for s in adjusted.values() if s.bars[-1].day==s.as_of]}
+        elif a.action=="snapshot":
+            if not a.evidence_db: p.error("需要 --evidence-db")
+            from .evidence import connect,store,series_payload
+            db=connect(a.evidence_db)
+            try: result={k:store(db,"series",series_payload(v)) for k,v in adjusted.items()}
+            finally: db.close()
+        elif a.action=="screen": result=w.screen(limit=a.limit)
         elif a.action=="portfolio":
             if not a.weights: p.error("需要 --weights JSON对象")
             result=w.portfolio(json.loads(a.weights),benchmark=a.benchmark)
         else:
             if not a.symbol: p.error("需要 --symbol")
-            if a.action=="analyze": result=w.analyze(a.symbol,benchmark=a.benchmark)
+            if a.action=="analyze": result=w.analyze(a.symbol,benchmark=a.benchmark,sector=a.sector)
             elif a.action=="backtest": result=w.backtest(a.symbol,short=a.short,long=a.long)
             elif a.action=="walkforward": result=w.walkforward(a.symbol,train=a.train,test=a.test)
             elif a.action=="forecast": result=w.forecast(a.symbol,horizon=a.horizon)
@@ -81,6 +105,12 @@ def main():
                         if a.prediction_id is None: p.error("需要 --prediction-id")
                         result=persist_outcome(db,a.prediction_id,w._get(a.symbol))
                 finally: db.close()
+    if a.evidence_db and a.action!="snapshot":
+        from .evidence import connect,store
+        db=connect(a.evidence_db)
+        try: digest=store(db,a.action,result)
+        finally: db.close()
+        result={"evidence_digest":digest,"result":result}
     print(json.dumps(result,ensure_ascii=False,indent=2,allow_nan=False))
 
 if __name__=="__main__": main()

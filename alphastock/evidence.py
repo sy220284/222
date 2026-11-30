@@ -1,0 +1,34 @@
+"""Append-only evidence store, content-addressed input snapshots and reproducibility."""
+import hashlib,json,sqlite3
+from datetime import datetime,timezone
+from dataclasses import asdict
+
+def canonical(value):
+    return json.dumps(value,sort_keys=True,separators=(",",":"),ensure_ascii=False,allow_nan=False)
+
+def series_payload(series):
+    rows=[]
+    for b in series.bars:
+        r=asdict(b);r["day"]=b.day.isoformat();rows.append(r)
+    return {"ticker":series.ticker,"basis":series.basis,"as_of":series.as_of.isoformat(),"source":series.source,
+            "dataset_version":series.dataset_version,"bars":rows}
+
+def connect(path):
+    db=sqlite3.connect(path)
+    db.execute("PRAGMA foreign_keys=ON")
+    db.executescript("""CREATE TABLE IF NOT EXISTS evidence(digest TEXT PRIMARY KEY,kind TEXT NOT NULL,created_at TEXT NOT NULL,body TEXT NOT NULL);
+    CREATE TRIGGER IF NOT EXISTS evidence_no_update BEFORE UPDATE ON evidence BEGIN SELECT RAISE(ABORT,'immutable evidence'); END;
+    CREATE TRIGGER IF NOT EXISTS evidence_no_delete BEFORE DELETE ON evidence BEGIN SELECT RAISE(ABORT,'immutable evidence'); END;""")
+    return db
+
+def store(db,kind,value):
+    body=canonical({"kind":kind,"value":value})
+    digest=hashlib.sha256(body.encode()).hexdigest()
+    with db: db.execute("INSERT OR IGNORE INTO evidence VALUES(?,?,?,?)",(digest,kind,datetime.now(timezone.utc).isoformat(),body))
+    return digest
+
+def load(db,digest):
+    row=db.execute("SELECT body FROM evidence WHERE digest=?",(digest,)).fetchone()
+    if row is None: raise KeyError("证据不存在")
+    if hashlib.sha256(row[0].encode()).hexdigest()!=digest: raise ValueError("证据完整性校验失败")
+    return json.loads(row[0])
