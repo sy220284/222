@@ -6,7 +6,7 @@ from .integrations import alphasift_screen
 
 def main():
     p=argparse.ArgumentParser(prog="alphastock")
-    p.add_argument("action",choices=["analyze","backtest","screen","walkforward","portfolio","web","mcp","alphasift","forecast","record","evaluate","predictions","market","fundamentals","vibe","vibe-config","quotes","flows","sectors","train","snapshot","kronos","fingpt","research","minute-replay","factor-research"])
+    p.add_argument("action",choices=["analyze","backtest","screen","walkforward","portfolio","web","mcp","alphasift","forecast","record","evaluate","predictions","market","fundamentals","vibe","vibe-config","quotes","flows","sectors","train","snapshot","kronos","fingpt","research","minute-replay","factor-research","chip","dragon-tiger","announcements","news","concepts","members","breadth","market-session"])
     p.add_argument("--symbol");p.add_argument("--as-of",type=date.fromisoformat)
     p.add_argument("--basis",choices=["raw","qfq","hfq"])
     src=p.add_mutually_exclusive_group();src.add_argument("--csv");src.add_argument("--cne-url");src.add_argument("--baostock",action="store_true");src.add_argument("--akshare",action="store_true")
@@ -21,8 +21,22 @@ def main():
     p.add_argument("--workspace");p.add_argument("--kronos-checkout");p.add_argument("--future-sessions");p.add_argument("--paths",type=int,default=10)
     p.add_argument("--model-dir");p.add_argument("--texts");p.add_argument("--llm-endpoint");p.add_argument("--llm-model")
     p.add_argument("--replay-json");p.add_argument("--expressions")
+    p.add_argument("--board");p.add_argument("--board-kind",choices=["industry","concept"],default="industry")
     a=p.parse_args()
-    if a.action=="minute-replay":
+    if a.action in ("chip","dragon-tiger","announcements","news","concepts","members","breadth","market-session"):
+        from . import marketdata as md
+        if a.action=="concepts": result=md.concepts()
+        elif a.action=="breadth": result=md.breadth()
+        elif a.action=="members":
+            if not a.board: p.error("需要 --board")
+            result=md.members(a.board,a.board_kind)
+        elif a.action=="market-session":
+            if not a.as_of: p.error("需要 --as-of")
+            result=md.market_session(a.as_of)
+        else:
+            if not(a.symbol and a.start and a.as_of): p.error("需要证券和起止日期")
+            result={"chip":md.chip_history,"dragon-tiger":md.dragon_tiger,"announcements":md.announcements,"news":md.news}[a.action](a.symbol,a.start,a.as_of)
+    elif a.action=="minute-replay":
         from .minute import from_json
         if not a.replay_json: p.error("需要 --replay-json")
         with open(a.replay_json,encoding="utf-8") as f: result=from_json(json.load(f))

@@ -55,7 +55,8 @@ def analyze_scales(s,benchmark=None,sector=None):
     for name,series in (("day",s),("week",aggregate(s,"week")),("month",aggregate(s,"month"))):
         stats=indicators(series);thresholds=(.03,.05,.10) if name=="day" else (.05,.10,.20)
         trend="unknown" if stats["ma20"] is None else "up" if stats["close"]>stats["ma20"] else "down" if stats["close"]<stats["ma20"] else "flat"
-        output[name]={"bars":len(series.bars),"trend":trend,"indicators":stats,
+        from .wavegrammar import analyze as wave_grammar
+        output[name]={"grammar":wave_grammar(series,thresholds),"bars":len(series.bars),"trend":trend,"indicators":stats,
                       "wave_degrees":[{"threshold":t,"candidates":structure(series,t)} for t in thresholds],
                       "period_status":"observed_to_cutoff; final period may be incomplete" if name!="day" else "completed_daily_input"}
     links={}
