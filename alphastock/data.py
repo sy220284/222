@@ -1,5 +1,6 @@
 """CSV and CNEquity HTTP MCP. No silent provider substitution."""
 import csv,io
+from dataclasses import replace
 import json
 from datetime import date
 from pathlib import Path
@@ -62,6 +63,44 @@ class CNEquity:
         if result.get("isError"):
             raise RuntimeError(str(payload))
         return payload
+    def dataset(self,name,tickers,start,end):
+        allowed={"trading_status","limit_prices","corporate_actions","index_constituents","industry_members","fund_flow","margin_trading","dragon_tiger","share_unlock_schedule","northbound_holdings","valuation_metrics","announcement_index","business_segments"}
+        if name not in allowed or start>end or not tickers:raise ValueError("数据集或查询范围无效")
+        tickers=list(dict.fromkeys(symbol(t) for t in tickers))
+        offset=0;total=None;rows=[];mode=None
+        while True:
+            p=self.call("query_dataset",{"dataset":name,"symbols":tickers,"start":start.isoformat(),"end":end.isoformat(),"limit":2000,"offset":offset,"include_provenance":True})
+            if p.get("dataset")!=name or p.get("offset")!=offset or p.get("returned")!=len(p["rows"]):raise ValueError("数据集分页契约变化")
+            if total is None:total=p["total"];mode=p.get("history_mode")
+            if p["total"]!=total or p.get("history_mode")!=mode:raise ValueError("分页期间数据版本变化")
+            for row in p["rows"]:
+                r=dict(zip(p["columns"],row,strict=True))
+                if r.get("symbol") not in tickers or not r.get("source"):raise ValueError("证券标识或来源无法核验")
+                rows.append(r)
+            offset+=p["returned"]
+            if not p["truncated"]:break
+            if not p["returned"]:raise ValueError("分页无进展")
+        if offset!=total:raise ValueError("数据集不完整")
+        return {"dataset":name,"start":start.isoformat(),"as_of":end.isoformat(),"history_mode":mode,"rows":rows,"source":"CNEquity:"+name}
+    def execution_pair(self,ticker,start,end):
+        raw=self.bars(ticker,"raw",start,end);adj=self.bars(ticker,"hfq",start,end)
+        def indexed(name):
+            rows=self.dataset(name,[ticker],start,end)["rows"];out={}
+            for r in rows:
+                d=date.fromisoformat(r["trade_date"])
+                if not start<=d<=end or d in out:raise ValueError("交易证据日期重复或越界")
+                out[d]=r
+            return out
+        status=indexed("trading_status");bands=indexed("limit_prices")
+        bars=[]
+        for b in raw.bars:
+            st=status.get(b.day);band=bands.get(b.day)
+            if not st or type(st.get("is_trading")) is not bool:
+                raise ValueError("缺少历史交易状态："+str(b.day))
+            if st["is_trading"] and (not band or band.get("up_limit") is None or band.get("down_limit") is None):
+                raise ValueError("缺少实际涨跌停价（无限价例外需要独立证据）："+str(b.day))
+            bars.append(replace(b,suspended=not st["is_trading"],limit_up=band.get("up_limit") if band else None,limit_down=band.get("down_limit") if band else None))
+        return replace(raw,bars=tuple(bars),source="CNEquity:daily_bars+trading_status+limit_prices"),adj
     def fundamentals(self,ticker,as_of,items=None):
         ticker=symbol(ticker)
         self.call("describe_lake",{})

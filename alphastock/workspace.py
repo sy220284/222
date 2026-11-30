@@ -48,6 +48,13 @@ class Workspace:
                 if not isinstance(content,str) or len(content)>24_000_000:raise ValueError("文件过大或格式无效")
                 ds=csv_text(content,basis,date.fromisoformat(a["as_of"]))
                 return self.save(ds.values())
+            if name=="fetch_execution_pair":
+                if not self.config["cne_url"]:raise ValueError("启动时尚未配置 CNEquity")
+                raw,adj=CNEquity(self.config["cne_url"],os.environ.get("CNE_TOKEN")).execution_pair(a["ticker"],date.fromisoformat(a["start"]),date.fromisoformat(a["as_of"]))
+                return self.save([raw,adj])
+            if name=="lake-dataset":
+                if not self.config["cne_url"]:raise ValueError("启动时尚未配置 CNEquity")
+                return CNEquity(self.config["cne_url"],os.environ.get("CNE_TOKEN")).dataset(a["dataset"],a["tickers"],date.fromisoformat(a["start"]),date.fromisoformat(a["as_of"]))
             if name=="fetch_daily":
                 source=a["provider"];ticker=a["ticker"];start=date.fromisoformat(a["start"]);end=date.fromisoformat(a["as_of"])
                 if source=="akshare":s=providers.daily(ticker,basis,start,end)
@@ -92,6 +99,9 @@ class Workspace:
             w=self.workbench(basis)
             if name in ("analyze","screen","backtest","walkforward","portfolio","forecast"):
                 result=w.dispatch(name,a)
+            elif name=="portfolio-backtest":
+                from .portfolio_execution import from_payload
+                result=from_payload(w,a)
             elif name=="event-study":
                 from .events import event_study
                 result=event_study(w._get(a["ticker"],a.get("as_of")),w._get(a["benchmark"],a.get("as_of")),a["events"])
@@ -123,11 +133,11 @@ class Workspace:
                 allowed={"flows","chip","dragon-tiger","announcements","news","fundamentals"}
                 if not isinstance(selected,list) or any(x not in allowed for x in selected):raise ValueError("研究证据来源无效")
                 s=w._get(a["ticker"],a.get("as_of"));extras={};failures={}
-                for name in dict.fromkeys(selected):
+                for source_name in dict.fromkeys(selected):
                     try:
-                        extras[name]=self.dispatch(name,{"ticker":s.ticker,"as_of":s.as_of.isoformat(),"start":a.get("start",s.bars[0].day.isoformat())})
+                        extras[source_name]=self.dispatch(source_name,{"ticker":s.ticker,"as_of":s.as_of.isoformat(),"start":a.get("start",s.bars[0].day.isoformat())})
                     except (ValueError,RuntimeError,ImportError,OSError) as e:
-                        failures[name]=str(e)[:300]
+                        failures[source_name]=str(e)[:300]
                 result=build(w,s.ticker,s.as_of.isoformat(),a.get("benchmark"),a.get("sector"),extra=extras,db_path=self.path)
                 result["unavailable_sources"]=failures
                 if a.get("interpret"):

@@ -38,9 +38,10 @@ jobs:
         with:
           python-version: "3.11"
       - run: python -m pip install -e . 'cnequity @ git+https://github.com/rootSunc/CNEquity.git@871b5bfd6895068757a33d4fd55408386d058ae4'
-      - run: cne init --profile demo
+      - run: python -m pip install baostock==0.9.4
+      - run: python scripts/seed_cne_lake.py
       - run: |
-          cne mcp --config configs/cnequity.demo.toml --http --token ci-local-test > /tmp/cne.log 2>&1 &
+          cne mcp --config configs/cnequity.probe.toml --http --token ci-local-test > /tmp/cne.log 2>&1 &
           PID=$!
           trap 'kill "$PID" 2>/dev/null || true; cat /tmp/cne.log' EXIT
           CNE_TOKEN=ci-local-test python scripts/upstream_probe.py cnequity

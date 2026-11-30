@@ -40,5 +40,10 @@ elif kind=="cnequity":
     row=dict(zip(p["columns"],p["rows"][0],strict=True))
     d=date.fromisoformat(row["trade_date"]);s=c.bars(row["symbol"],"raw",d,d)
     assert s.bars and s.bars[0].day==d
+    from alphastock.data import baostock_series
+    end=date(2024,1,31)
+    original=baostock_series("600519.SH","raw",date(2024,1,2),end)
+    lake=c.bars(original.ticker,"raw",date(2024,1,2),end)
+    assert [(b.day,b.close,b.volume) for b in original.bars]==[(b.day,b.close,b.volume) for b in lake.bars], "实际源数据与原生湖查询不一致"
     print("CNEquity real adapter: "+s.ticker+" "+str(d))
 else:raise ValueError(kind)
