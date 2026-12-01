@@ -4,6 +4,7 @@ on:
     branches: [integration/alphastock-core]
     paths:
       - 'alphastock/p4market.py'
+      - 'alphastock/p4_ths.py'
       - 'alphastock/marketdata.py'
       - 'alphastock/vendor/vibe_shortline.py'
       - 'scripts/probe_p4*'
@@ -14,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        probe: [market, themes]
+        probe: [market-ths, themes]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

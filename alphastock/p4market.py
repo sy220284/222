@@ -77,30 +77,36 @@ def session(day,ak=None,request=None,package_loader=daily_package,pool_loader=No
         c=_canonical(r["c"])
         if c not in yesterday.boards or r.get("ylbc")!=yesterday.boards[c] or c in returns:raise ValueError("昨日涨停记录不一致")
         returns[c]=float(r["zdp"])/100
+    return assemble_session(yesterday,today,sealed,prev_sealed,down,returns,packages[day],evidence,"date-verified Eastmoney vendor pools; not independently complete exchange limit universe")
+
+def assemble_session(yesterday,today,sealed,prev_sealed,down,returns,package,evidence,scope):
+    day=today.day
     result=sentiment(yesterday,today,returns)
     groups={}
     for label,cohort in (("1进2",[c for c,n in yesterday.boards.items() if n==1]),("2进3",[c for c,n in yesterday.boards.items() if n==2]),("3板以上晋级",[c for c,n in yesterday.boards.items() if n>=3])):
         n=sum(today.boards.get(c,0)==yesterday.boards[c]+1 for c in cohort)
         groups[label]={"base":len(cohort),"promoted":n,"rate":n/len(cohort) if cohort else None}
-    active=[r for r in packages[day]["rows"] if r["status"]=="priced" and r["previous_close"] and r["previous_close"]>0 and r["volume_shares"]>0]
+    active=[r for r in package["rows"] if r["status"]=="priced" and r["previous_close"] and r["previous_close"]>0 and r["volume_shares"]>0]
     rets=[r["close"]/r["previous_close"]-1 for r in active]
     industry=Counter()
     for r in sealed:
         if r["industry"]:industry[r["industry"]]+=r["boards"]**2
     total=sum(industry.values())
-    result.update(previous_date=str(prev),promotion_tiers=groups,money_effect=_money(yesterday.boards,returns),
+    result.update(previous_date=str(yesterday.day),promotion_tiers=groups,money_effect=_money(yesterday.boards,returns),
         consecutive_premium_detail=_money({c:n for c,n in yesterday.boards.items() if n>=2},returns),
         leader_gap=leader_gap(today.boards),ladder_continuity=ladder_continuity(today.boards),
         limit_down_count=len(down) if down is not None else None,limit_down_status="verified" if down is not None else "historical_empty_date_unverified",industry_focus=[{"industry":k,"weight":v/total} for k,v in industry.most_common()] if total else [],
         breadth={"advance":sum(v>0 for v in rets),"decline":sum(v<0 for v in rets),"flat":sum(v==0 for v in rets),"priced_active":len(rets),"median_return":median(rets) if rets else None,"scope":"TDX package active priced stocks, not independently complete roster"},
         sealed=sealed,previous_sealed=prev_sealed,previous_boards=yesterday.boards,broken=sorted(today.broken),limit_down=sorted(_canonical(r["c"]) for r in down) if down is not None else None,
-        settled_returns=returns,evidence=evidence,scope="date-verified vendor pools; not independently complete exchange limit universe")
+        settled_returns=returns,evidence=evidence,scope=scope)
     return result
 
 def cycle(sessions):
     if not 5<=len(sessions)<=60:raise ValueError("情绪周期需要5—60个交易日记录")
     days=[r["date"] for r in sessions]
     if days!=sorted(set(days)):raise ValueError("周期日期重复或乱序")
+    scopes={r.get("scope_id",r.get("scope")) for r in sessions}
+    if len(scopes)>1:raise ValueError("情绪周期不能混用不同市场覆盖范围")
     cols=("limit_up_count","highest_board","broken_rate")
     if any(r.get(k) is None or not isfinite(r[k]) for r in sessions for k in cols):raise ValueError("情绪周期有缺失数据")
     scores=[]

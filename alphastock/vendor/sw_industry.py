@@ -13,7 +13,10 @@ SW_URL = "https://www.swsresearch.com/swindex/pdf/SwClass2021/StockClassifyUse_s
 def sw_industry_history() -> pd.DataFrame:
     """申万行业归属变迁史 — 每只股票每次行业调整一行"""
     try:
-        r = requests.get(SW_URL, headers={"User-Agent": "Mozilla/5.0"}, timeout=60)
+        import ssl
+        # Use the platform trusted CA bundle where available; keep TLS verification enabled.
+        ca=ssl.get_default_verify_paths().cafile
+        r = requests.get(SW_URL, headers={"User-Agent": "Mozilla/5.0"}, timeout=60, verify=ca or True)
         r.raise_for_status()
     except requests.exceptions.SSLError as e:
         # 2026-08-19 实测：纯 certifi 环境握手正常，证书链完整，无需手动补中间证书。

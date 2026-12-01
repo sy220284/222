@@ -183,18 +183,22 @@ class Workspace:
                 return {"quotes":providers.quotes,"sectors":providers.sector_snapshot,"concepts":marketdata.concepts,"breadth":marketdata.breadth}[name]()
             if name=="members":return marketdata.members(a["board"],a.get("kind","industry"))
             if name in ("market-session","market-window","theme-session"):
-                from .p4market import session,cycle,theme_reasons,theme_tree
+                from .p4market import session as em_session,cycle,theme_reasons,theme_tree
+                from .p4_ths import session as ths_session,reasons_from_session
+                source=a.get("source","ths-shsz")
+                if source not in ("ths-shsz","eastmoney-all"):raise ValueError("情绪数据来源无效")
+                session=ths_session if source=="ths-shsz" else em_session
                 from .p1data import daily_package
                 d=date.fromisoformat(a["as_of"])
                 with closing(evidence.connect(self.path)) as db:
                     def package(day):
                         return data_cache.fetch(db,{"provider":"tdx-package","day":str(day)},lambda:daily_package(day),refresh=a.get("refresh",False))["value"]
                     def run(day):
-                        return data_cache.fetch(db,{"provider":"p4-market-session-v1","day":str(day)},lambda:session(day,package_loader=package),refresh=a.get("refresh",False))["value"]
+                        return data_cache.fetch(db,{"provider":"p4-market-session-v2","source":source,"day":str(day)},lambda:session(day,package_loader=package),refresh=a.get("refresh",False))["value"]
                     if name=="market-session":return run(d)
                     if name=="theme-session":
                         s=run(d)
-                        return theme_tree(s,theme_reasons(d),theme_reasons(date.fromisoformat(s["previous_date"])))
+                        return theme_tree(s,reasons_from_session(s),reasons_from_session(s,True)) if source=="ths-shsz" else theme_tree(s,theme_reasons(d),theme_reasons(date.fromisoformat(s["previous_date"])))
                     n=a.get("days",10)
                     if type(n) is not int or not 5<=n<=60:raise ValueError("情绪窗口须为5—60个交易日")
                     days=providers.calendar(d-timedelta(days=n*3+30),d)
