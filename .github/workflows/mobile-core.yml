@@ -1,0 +1,24 @@
+name: Android共享计算内核验收
+on:
+  push:
+    branches: ['integration/**']
+    paths: ['mobile/**','.github/workflows/mobile-core.yml']
+  pull_request:
+    paths: ['mobile/**','.github/workflows/mobile-core.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - run: gradle -p mobile :core:test --no-daemon

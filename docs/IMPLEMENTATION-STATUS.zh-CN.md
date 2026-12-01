@@ -1,5 +1,8 @@
 # 222 整合实施与验收台账
 
+## 新版移动迁移状态
+最终目标调整为Android独立APK，DeepSeek云端分析、端内计算。现有Python代码为参考和测试基准；P0移动阶段开放、P1—P10移动验收锁定。详见 [移动迁移清单](MOBILE-MIGRATION.zh-CN.md) 和 [新版技术栈](TECHNOLOGY-STACK.zh-CN.md)。以下原阶段台账作为历史证据保留，禁止与Android完成度混计。
+
 以主线 INTEGRATION-PLAN.zh-CN.md 为完整范围，不缩减目标。以下分别记录已实现、实测及未完成；禁止把候选算法、接口和样本测试视为正式交付。
 
 | 阶段 | 已落地实现 | 验收证据与未完成 |
