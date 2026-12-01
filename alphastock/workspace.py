@@ -78,7 +78,10 @@ class Workspace:
                 from .universe import baostock_members,cne_members
                 days=[date.fromisoformat(d) for d in a["dates"]]
                 if not 1<=len(days)<=60 or days!=sorted(set(days)):raise ValueError("日期列表须严格递增，最多60个")
-                if a["provider"]=="baostock":rows=[baostock_members(a["index"],d) for d in days]
+                if a["provider"]=="baostock":
+                    from .baostock_session import BaoStockSession
+                    with BaoStockSession(log=lambda message:print(message,flush=True)) as session:
+                        rows=[baostock_members(a["index"],d,session=session) for d in days]
                 elif a["provider"]=="cnequity":
                     if not self.config["cne_url"]:raise ValueError("启动时尚未配置 CNEquity")
                     client=CNEquity(self.config["cne_url"],os.environ.get("CNE_TOKEN"))
