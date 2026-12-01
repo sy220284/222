@@ -68,13 +68,16 @@
     {
       "repo": "qusong0627/QuantMind",
       "license": "AGPL-3.0 per plan",
-      "mode": "independent_method",
-      "runtime": null,
-      "review_sha": null,
-      "local": "alphastock/learning.py",
-      "vendored_files": [],
+      "mode": "vendored_source",
+      "runtime": "9aaf8869d49edb9b9bfa0d0485083eaa63a54d2f",
+      "review_sha": "9aaf8869d49edb9b9bfa0d0485083eaa63a54d2f",
+      "local": "alphastock/factor_selection.py; alphastock/factor_lab.py; alphastock/learning.py",
+      "vendored_files": [
+        "alphastock/vendor/quantmind_rank_corr.py"
+      ],
       "redistribution": "blocked_pending_review",
-      "note": "独立实现同类功能，未批准复制源码；完整功能对照仍待对应阶段"
+      "note": "P5直接提取日内百分位秩相关函数；保留公式和样本限制，选型期去重，未直接移植完整300+因子及模型工场。发布授权仍待审计。",
+      "license_file": "alphastock/vendor/LICENSE.QuantMind"
     },
     {
       "repo": "simonlin1212/Vibe-Research",

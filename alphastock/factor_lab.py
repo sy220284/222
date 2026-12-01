@@ -41,7 +41,7 @@ def research(universe,train_end,selection_end,test_end,horizon=5,budget=40,snaps
     # An unavailable stock is not treated as a zero or removed from denominator.
     days=[{d for d,n in counts[k].items() if n>=3 and n/(len(members[d]) if members is not None else len(names))>=coverage_min} for k in range(3)]
     if min(map(len,days))<10:raise ValueError("独立训练、选型、测试均需至少10个覆盖率达标的截面")
-    cache={}
+    cache={};panels={}
     for expr in expressions()[:budget]:
         rows=[[],[],[]];values=[[],[],[]]
         for s in universe:
@@ -50,7 +50,7 @@ def research(universe,train_end,selection_end,test_end,horizon=5,budget=40,snaps
                 if (s.ticker,i) not in eligible or v is None or not isfinite(v):continue
                 group,d,y=eligible[s.ticker,i]
                 if d not in days[group]:continue
-                rows[group].append({"day":d,"y":y});values[group].append(v)
+                rows[group].append({"day":d,"symbol":s.ticker,"y":y});values[group].append(v)
         # Factor-specific missing values must not shrink the cross-section below
         # the requested membership coverage, even if other factors are complete.
         for group in range(3):
@@ -66,13 +66,20 @@ def research(universe,train_end,selection_end,test_end,horizon=5,budget=40,snaps
         if v["mean"] is None or v["dates"]<10:continue
         results.append({"expression":expr,"sign":sign,"train_rank_ic":abs(a["mean"]),"selection_rank_ic":v["mean"],"train_dates":a["dates"],"selection_dates":v["dates"]})
         cache[expr]=(rows[2],values[2])
+        if members is not None:
+            panels[expr]=[{"trade_date":str(r["day"]),"symbol":r["symbol"],"value":sign*x} for r,x in zip(rows[1],values[1],strict=True)]
     if not results:raise ValueError("没有有效因子候选")
-    selected=sorted(results,key=lambda r:(-r["selection_rank_ic"],r["expression"]))[:top_k]
+    if members is not None:
+        from .factor_selection import select_diverse
+        selected,diversity=select_diverse(results,panels,top_k)
+    else:
+        selected=sorted(results,key=lambda r:(-r["selection_rank_ic"],r["expression"]))[:top_k]
+        diversity={"status":"not_evaluated","reason":"static_research_universe"}
     final=[]
     for row in selected:
         r,v=cache[row["expression"]];t=rank_ic(r,[row["sign"]*x for x in v])
         final.append({**row,"test_rank_ic":t["mean"],"test_dates":t["dates"]})
-    return {"candidate_budget":budget,"candidates":results,"selected":final,
+    return {"candidate_budget":budget,"candidates":results,"selected":final,"diversity":diversity,
             "coverage":{"mode":"dated_index_membership" if members is not None else "static_research_universe",
                         "min_fraction":coverage_min,"eligible_dates":[len(x) for x in days],"loaded_symbols":len(names)},
             "split":{"train_end":str(train_end),"selection_end":str(selection_end),"test_end":str(test_end)},

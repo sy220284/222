@@ -2,7 +2,7 @@ name: P5 历史成分与模型实源验证
 on:
   push:
     branches: ['integration/**']
-    paths: ['alphastock/p5_validation.py','alphastock/model_tournament.py','scripts/probe_p5_dated.py','.github/workflows/p5.yml']
+    paths: ['alphastock/p5_validation.py','alphastock/model_tournament.py','alphastock/factor_lab.py','alphastock/factor_selection.py','alphastock/vendor/quantmind_rank_corr.py','tests/test_p5*.py','scripts/probe_p5_dated.py','.github/workflows/p5.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -17,4 +17,5 @@ jobs:
           python-version: '3.11'
       - run: python -m pip install -e '.[data,quant]'
       - run: python -m unittest discover -s tests -p test_p5_validation.py -v
+      - run: python -m unittest discover -s tests -p test_p5_factor_selection.py -v
       - run: python scripts/probe_p5_dated.py
