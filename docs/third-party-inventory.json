@@ -78,14 +78,21 @@
     },
     {
       "repo": "simonlin1212/Vibe-Research",
-      "license": "MIT per plan",
-      "mode": "independent_method",
-      "runtime": null,
-      "review_sha": null,
-      "local": "alphastock/events.py",
-      "vendored_files": [],
+      "license": "MIT",
+      "mode": "vendored_source",
+      "runtime": "bc2923981ea675d8310e59f2f0f07f1973fac7e9",
+      "review_sha": "bc2923981ea675d8310e59f2f0f07f1973fac7e9",
+      "local": "alphastock/industry_chain.py; alphastock/events.py",
+      "vendored_files": [
+        "alphastock/industry_chain.py"
+      ],
       "redistribution": "blocked_pending_review",
-      "note": "独立实现同类功能，未批准复制源码；完整功能对照仍待对应阶段"
+      "note": "产业标签与证据规则移植；主营构成、供销关系与已知时点独立标识",
+      "vendored_data": [
+        "alphastock/vendor/seeds/industry_tags.json",
+        "docs/vendor-industry-chain.md"
+      ],
+      "license_file": "alphastock/vendor/LICENSE.Vibe-Research"
     },
     {
       "repo": "simonlin1212/TradingAgents-astock",

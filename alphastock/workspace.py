@@ -155,6 +155,21 @@ class Workspace:
                 return {"catalog":catalog,"coverage":cached["value"]["coverage"],"activated":complete,
                         "status":"available" if complete else "partial_not_activated",
                         "cache_hit":cached["cache_hit"],"fetched_at":cached["fetched_at"],"input_digest":cached["digest"]}
+            if name in ("financial-reconstruction","sina-flow","industry-chain"):
+                from .financials import financials,sina_flow
+                from .industry_chain import segment_graph
+                d=date.fromisoformat(a["as_of"]);t=a["ticker"]
+                if name=="financial-reconstruction":return financials(t,d,a.get("years",2))
+                if name=="sina-flow":return sina_flow(t,date.fromisoformat(a["start"]),d)
+                return segment_graph(t,d)
+            if name=="sector-rotation":
+                from .benchmarks import tencent_sector_index
+                from .events import rotation
+                d=date.fromisoformat(a["as_of"]);start=date.fromisoformat(a["start"])
+                ticks=a.get("tickers",["000932.SH","000933.SH","000934.SH"])
+                if not 2<=len(ticks)<=9 or len(set(ticks))!=len(ticks):raise ValueError("选择2—9个不同的行业指数")
+                ss=[tencent_sector_index(t,start,d) for t in ticks]
+                return rotation({s.ticker:[{"day":str(b.day),"close":b.close} for b in s.bars] for s in ss},str(d))
             if name=="rotation":
                 from .events import rotation
                 return rotation(a["sectors"],a["as_of"])
