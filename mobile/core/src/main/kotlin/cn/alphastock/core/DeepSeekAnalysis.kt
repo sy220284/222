@@ -15,18 +15,35 @@ fun interface CloudTransport { fun post(key: String, request: JsonObject): JsonO
 
 /** Fixed official endpoint. No redirects, no credential logs or external tools. */
 class OfficialDeepSeekTransport : CloudTransport {
-    override fun post(key: String, request: JsonObject): JsonObject {
+    override fun post(key: String, request: JsonObject): JsonObject =
+        this.request(key, "/chat/completions", request)
+
+    /** Read-only credential/model availability check. No inference tokens. */
+    fun models(key: String): Set<String> {
+        val result = request(key, "/models", null)
+        require(result.getValue("object").jsonPrimitive.content == "list") { "模型列表契约错误" }
+        return result.getValue("data").jsonArray.map { item ->
+            val id = item.jsonObject.getValue("id").jsonPrimitive
+            require(id.isString && id.content.isNotBlank())
+            id.content
+        }.toSet()
+    }
+    private fun request(key: String, path: String, body: JsonObject?): JsonObject {
         require(key.isNotBlank() && key.none { it.isWhitespace() }) { "需要有效的DeepSeek API Key" }
-        val connection = URL("https://api.deepseek.com/chat/completions").openConnection() as HttpsURLConnection
+        require(path == "/models" && body == null || path == "/chat/completions" && body != null)
+        val connection = URL("https://api.deepseek.com" + path).openConnection() as HttpsURLConnection
         try {
             connection.instanceFollowRedirects = false
             connection.connectTimeout = 15000
-            connection.readTimeout = 120000
-            connection.requestMethod = "POST"
-            connection.doOutput = true
+            connection.readTimeout = if (body == null) 20000 else 120000
+            connection.requestMethod = if (body == null) "GET" else "POST"
             connection.setRequestProperty("Authorization", "Bearer " + key)
-            connection.setRequestProperty("Content-Type", "application/json")
-            connection.outputStream.use { it.write(request.toString().toByteArray(Charsets.UTF_8)) }
+            connection.setRequestProperty("Accept", "application/json")
+            if (body != null) {
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/json")
+                connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            }
             val status = connection.responseCode
             check(status in 200..299) { "DeepSeek API HTTP " + status }
             val bytes = ByteArrayOutputStream()

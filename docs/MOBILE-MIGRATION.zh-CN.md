@@ -50,6 +50,6 @@
 P0-P4 Python原有功能验收保持历史记录，P5历史模型候选及FinGPT运行也保留；Android架构从P0重新验证，按顺序迁移。不通过前一阶段不关闭后一阶段。已有Python模块作为基准和数据研发工具。新版无CNE_URL强制依赖，但真实成本缺证据仍需解决；若可用直连数据源不提供必要字段，明确需合法导入并保留缺口，禁止用LLM推测替代。用户仅需要合法DeepSeek API Key及数据源所需凭据或授权数据包；普通用户无需服务器部署。
 
 ## 现有首批代码边界
-mobile/core是Android兼容的纯Kotlin共享内核（JVM 17），包括固定DeepSeek官方HTTPS客户端、严格证据JSON、历史非重叠收益区间、轻量Ridge拟合、单元测试。当前还没有完整Compose应用、Android Keystore接线、所有业务移植及真机安装；首批代码不能宣称P0通过。真实DeepSeek请求只有获得用户Key后才执行，仓库CI不使用虚构凭据冒充实测。
+mobile/core是Android兼容的纯Kotlin共享内核（JVM 17），包括固定DeepSeek官方HTTPS客户端、严格证据JSON、历史非重叠收益区间、轻量Ridge拟合、单元测试。新增mobile/app原生Compose基础设置页，Android Keystore生成AES-GCM密钥加密本人DeepSeek凭据，应用备份关闭，官方/models连接检查只读取可用模型，不传行情或持仓。已添加APK构建和模拟器凭据往返测试；完整工作台、全部业务迁移、真实Key推理及物理真机验收尚未完成；P0仍开放。真实DeepSeek请求只有获得用户Key后才执行，仓库CI不使用虚构凭据冒充实测。
 
 官方参考：DeepSeek https://api-docs.deepseek.com/api/create-chat-completion/ 、https://api-docs.deepseek.com/guides/json_mode/ 、Android https://developer.android.com/privacy-and-security/keystore 。
