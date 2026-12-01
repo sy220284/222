@@ -86,8 +86,11 @@ class Workspace:
                 else:raise ValueError("未知成分股来源")
                 return {"index":a["index"],"snapshots":rows}
             if name=="fetch_index":
-                from .benchmarks import baostock_index
-                return self.save([baostock_index(a["ticker"],date.fromisoformat(a["start"]),date.fromisoformat(a["as_of"]))])
+                from .benchmarks import baostock_index,tencent_sector_index
+                source=a.get("provider","baostock")
+                if source not in ("baostock","tencent-sector"):raise ValueError("指数来源无效")
+                loader=baostock_index if source=="baostock" else tencent_sector_index
+                return self.save([loader(a["ticker"],date.fromisoformat(a["start"]),date.fromisoformat(a["as_of"]))])
             if name=="fetch_execution_pair":
                 if not self.config["cne_url"]:raise ValueError("启动时尚未配置 CNEquity")
                 raw,adj=CNEquity(self.config["cne_url"],os.environ.get("CNE_TOKEN")).execution_pair(a["ticker"],date.fromisoformat(a["start"]),date.fromisoformat(a["as_of"]))
@@ -211,6 +214,9 @@ class Workspace:
             elif name=="factor-research":
                 from .factors import experiment
                 result=experiment(list(w.adjusted.values()),a["expressions"],a["horizon"],date.fromisoformat(a["train_end"]),date.fromisoformat(a["test_end"]))
+            elif name=="wave-calibration":
+                from .wave_research import calibrate
+                result=calibrate(w._get(a["ticker"],a.get("as_of")),a.get("threshold",.05),a.get("horizon",20),date.fromisoformat(a["split"]),a.get("min_samples",20))
             elif name=="wave-validation":
                 from .wave_research import validate_targets
                 result=validate_targets(w._get(a["ticker"],a.get("as_of")),a.get("threshold",.05),a.get("horizon",20),date.fromisoformat(a["start"]) if a.get("start") else None)

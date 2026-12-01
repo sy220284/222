@@ -26,3 +26,17 @@ def baostock_index(ticker,start,end,bs=None):
         if rs.error_code!="0":raise RuntimeError(rs.error_msg)
         return Series(ticker,"raw",end,"BaoStock:price-index",tuple(rows),getattr(bs,"__version__","0.9.4"),asset_type="index")
     finally:bs.logout()
+
+
+def tencent_sector_index(ticker,start,end):
+    """Explicit CSI sector index (not a current stock constituent backfill)."""
+    from .p1data import _vendor,vendor_code
+    _completed(end);ticker=symbol(ticker)
+    if ticker not in ("000932.SH","000933.SH","000934.SH","000935.SH","000936.SH","000937.SH","000938.SH","000939.SH","000940.SH") or start>end:raise ValueError("未支持的中证行业指数")
+    data=_vendor().tencent_kline(vendor_code(ticker),period="day",adjust="",start=str(start),end=str(end))
+    bars=[]
+    for r in data.to_dict("records"):
+        d=date.fromisoformat(r["date"])
+        if r["code"]!=vendor_code(ticker) or r["adjust"]!="none" or not start<=d<=end:raise ValueError("行业指数身份、时间或口径不一致")
+        bars.append(Bar(d,r["open"],r["high"],r["low"],r["close"],r["volume"]*100))
+    return Series(ticker,"raw",end,"Tencent:CSI sector price index",tuple(bars),asset_type="index")

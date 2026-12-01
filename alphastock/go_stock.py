@@ -82,3 +82,23 @@ def rsi_sma(closes,period=14):
         loss=sum(max(0,-c) for c in changes)/period
         out[i]=100 if loss==0 else 100-100/(1+gain/loss)
     return out
+
+
+def divergence(prices,indicator,dates,pivot_len=5,max_range=60):
+    """Direct port of go-stock divergenceValues, explicitly stamp right-window confirmation."""
+    if len(prices)!=len(indicator) or len(prices)!=len(dates) or not 1<=pivot_len<=30 or not pivot_len<=max_range<=250:raise ValueError("背离参数无效")
+    high=[];low=[]
+    for i in range(pivot_len,len(prices)-pivot_len):
+        if indicator[i] is None:continue
+        others=prices[i-pivot_len:i]+prices[i+1:i+pivot_len+1]
+        if all(prices[i]>x for x in others):high.append(i)
+        if all(prices[i]<x for x in others):low.append(i)
+    out=[]
+    for side,points in (("bearish",high),("bullish",low)):
+        for a,i in enumerate(points):
+            for j in points[a+1:]:
+                if j-i>max_range:break
+                if (prices[j]>prices[i] and indicator[j]<indicator[i]) if side=="bearish" else (prices[j]<prices[i] and indicator[j]>indicator[i]):
+                    out.append({"direction":side,"i1":i,"i2":j,"p1":prices[i],"p2":prices[j],"v1":indicator[i],"v2":indicator[j],"known_at":str(dates[j+pivot_len])})
+                    break
+    return out

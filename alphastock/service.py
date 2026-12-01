@@ -29,6 +29,10 @@ class Workbench:
         out["wave_candidates"]=candidates(s)
         from .multiscale import analyze_scales
         out["multi_scale"]=analyze_scales(s,b,self._benchmark(sector,s.as_of.isoformat()) if sector else None)
+        from .go_stock import divergence
+        from .analysis import rsi,ema
+        prices=[v.close for v in s.bars];days=[v.day for v in s.bars]
+        out["divergences"]={"rsi":divergence(prices,rsi(prices),days),"macd_dif":divergence(prices,[u-v if u is not None and v is not None else None for u,v in zip(ema(prices,12),ema(prices,26))],days)}
         out["chart"]=[{"day":v.day.isoformat(),"open":v.open,"high":v.high,"low":v.low,"close":v.close,"volume":v.volume} for v in s.bars]
         return out
     def technical(self,ticker,as_of=None):
