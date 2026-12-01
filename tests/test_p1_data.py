@@ -24,3 +24,13 @@ class TestP1Data(unittest.TestCase):
         class Fake:
             def tencent_quote(self,tickers):return {tickers[0]:{"price":10}}
         with self.assertRaises(ValueError):quote(["600519.SH"],Fake())
+
+    def test_package_series_coverage(self):
+        from alphastock.p1data import package_series
+        d=date(2024,6,27);e=date(2024,6,28)
+        row={"symbol":"920982.BJ","status":"priced","open":10,"high":11,"low":9,"close":10,"volume_shares":100,"amount_cny":1000}
+        s,r=package_series("920982.BJ",d,e,[d,e],lambda day:{"as_of":str(day),"basis":"raw","rows":[row] if day==d else []})
+        self.assertEqual(s.bars[0].volume,100)
+        self.assertEqual(r["coverage"],.5)
+        self.assertEqual(r["unknown_sessions"],[str(e)])
+        self.assertEqual(s.missing_suspended_sessions,())

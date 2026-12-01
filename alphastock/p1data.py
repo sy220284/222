@@ -37,6 +37,7 @@ def quote(tickers,upstream=None):
 def tencent_daily(ticker,basis,start,end,upstream=None):
     _completed(end);ticker=symbol(ticker)
     if basis!="raw":raise ValueError("腾讯等差复权不直接混入统一比例复权序列；原始行情请选raw")
+    if not _stock_code(ticker):raise ValueError("腾讯日线接口仅接受明确A股个股；指数使用指数入口")
     if start>end or ticker.endswith(".BJ"):raise ValueError("腾讯历史仅沪深；北交所使用通达信盘后包")
     v=upstream or _vendor();df=v.tencent_kline(vendor_code(ticker),period="day",adjust="",start=str(start),end=str(end))
     rows=[];urls=set();factor=1 if ticker.startswith(("688","689")) else 100
@@ -49,17 +50,24 @@ def tencent_daily(ticker,basis,start,end,upstream=None):
 
 def minute_snapshot(ticker,period="m5",count=120,upstream=None):
     ticker=symbol(ticker);v=upstream or _vendor()
+    if not _stock_code(ticker):raise ValueError("分钟接口仅接受A股个股")
     if period not in ("m1","m5","m15","m30","m60") or type(count) is not int or not 1<=count<=320:raise ValueError("分钟参数无效")
     df=v.tencent_kline(vendor_code(ticker),period=period,adjust="",count=count)
-    now=datetime.now(CN);rows=[]
+    now=datetime.now(CN);rows=[];pending=[];seen=set()
     for r in df.to_dict("records"):
         ts=datetime.strptime(r["datetime"],"%Y-%m-%d %H:%M").replace(tzinfo=CN)
-        if r["code"]!=vendor_code(ticker) or ts>now:raise ValueError("分钟行情身份或时间不一致")
+        if r["code"]!=vendor_code(ticker) or ts in seen:raise ValueError("分钟行情身份或时间重复")
+        seen.add(ts)
+        # Tencent labels a bucket by its end. Never admit an uncompleted bucket as historical.
+        if ts>now:
+            if ts.date()!=now.date() or ts-now>timedelta(minutes=int(period[1:])+5):
+                raise ValueError("分钟行情超出当前可能的未完成区间："+ts.isoformat())
+            pending.append(ts.isoformat());continue
         b=Bar(ts.date(),r["open"],r["high"],r["low"],r["close"],r["volume"]*(1 if ticker.startswith(("688","689")) else 100))
         rows.append({"timestamp":ts.isoformat(),"open":b.open,"high":b.high,"low":b.low,"close":b.close,"volume_shares":b.volume,"amount_cny":None,
                      "volume_quality":"provider_reported_lot_conversion" if not ticker.startswith(("688","689")) else "provider_reported_shares","source_url":r["source_url"]})
     return {"symbol":ticker,"basis":"raw","frequency":period,"source":"Tencent via a-stock-data","revision":REVISION,
-            "scope":"recent_snapshot_only","observed_at":now.isoformat(),"rows":rows,"warning":"最新分钟可能未完成，成交额缺失，非可直接撮合的完整分钟证据"}
+            "scope":"recent_snapshot_only","observed_at":now.isoformat(),"rows":sorted(rows,key=lambda r:r["timestamp"]),"pending_interval_ends":pending,"warning":"未完成分钟不纳入历史行；成交额缺失，非可直接撮合的完整分钟证据"}
 
 def _stock_code(ticker):
     c,ex=ticker.split(".")
@@ -147,3 +155,36 @@ def sina_hfq(raw,upstream=None):
     bars=tuple(replace(b,open=r["open"],high=r["high"],low=r["low"],close=r["close"],limit_up=None,limit_down=None,unlimited=False,opening_volume=None)
                for b,r in zip(raw.bars,values,strict=True))
     return replace(raw,basis="hfq",source=raw.source+"+Sina factors (historical reconstructed; not strict publication PIT)",bars=bars,dataset_version=REVISION)
+
+def series_coverage(series,start,end,sessions):
+    if start>end or end!=series.as_of:raise ValueError("覆盖报告区间无效")
+    expected=set(sessions)
+    if any(not start<=d<=end for d in expected):raise ValueError("交易日历越界")
+    priced={b.day for b in series.bars}
+    suspended=set(series.missing_suspended_sessions)|{b.day for b in series.bars if b.suspended is True}
+    if not priced<=expected or not suspended<=expected:raise ValueError("数据包含交易日历之外的日期")
+    # Missing is not an inferred suspension or an inferred delisting.
+    known=priced|suspended;unknown=expected-known
+    return {"symbol":series.ticker,"basis":series.basis,"start":str(start),"as_of":str(end),"source":series.source,
+            "expected_sessions":len(expected),"observed_bars":len(priced),"known_suspended":[str(d) for d in sorted(suspended)],
+            "unknown_sessions":[str(d) for d in sorted(unknown)],"coverage":len(known)/len(expected) if expected else None,
+            "status":"complete_calendar_coverage" if expected and not unknown else "partial_or_unknown",
+            "warning":"交易所日历不等于证券上市期间；上市前或退市后缺失仍显式显示，不能自动视为停牌"}
+
+def package_series(ticker,start,end,sessions,loader):
+    _completed(end);ticker=symbol(ticker)
+    if not _stock_code(ticker) or start>end or not 1<=len(sessions)<=120:raise ValueError("盘后包查询范围须为1—120交易日的A股个股")
+    if list(sessions)!=sorted(set(sessions)) or any(not start<=d<=end for d in sessions):raise ValueError("日历日期无效")
+    bars=[];missing=[]
+    for d in sessions:
+        obj=loader(d)
+        if obj["as_of"]!=str(d) or obj["basis"]!="raw":raise ValueError("盘后包口径或日期不一致")
+        matches=[r for r in obj["rows"] if r["symbol"]==ticker]
+        if len(matches)>1:raise ValueError("盘后包同一证券重复")
+        if not matches or matches[0]["status"]!="priced":
+            missing.append(str(d));continue
+        r=matches[0]
+        bars.append(Bar(d,r["open"],r["high"],r["low"],r["close"],r["volume_shares"],amount=r["amount_cny"]))
+    if not bars:raise ValueError("盘后包没有该证券有效行情；不可推断停牌或退市")
+    s=Series(ticker,"raw",end,"TDX daily package via a-stock-data",tuple(bars),REVISION)
+    return s,series_coverage(s,start,end,sessions)

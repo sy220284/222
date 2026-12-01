@@ -109,6 +109,8 @@ class CNEquity:
                 "pit_mode":"strict","rows":rows,"status":"available" if rows else "unavailable",
                 "note":page.get("note")}
     def bars(self,ticker,basis,start,as_of):
+        from .providers import _completed
+        _completed(as_of)
         ticker=symbol(ticker)
         if basis not in ("raw","qfq","hfq") or start>as_of:
             raise ValueError("日期或复权参数无效")
@@ -130,6 +132,7 @@ class CNEquity:
                 r=dict(zip(page["columns"],raw,strict=True))
                 if r.get("symbol")!=ticker:
                     raise ValueError("数据源返回其他证券")
+                if not start<=date.fromisoformat(r["trade_date"])<=as_of:raise ValueError("数据湖日期越界")
                 if basis!="raw" and r.get("adj_is_exact") is not True:
                     raise ValueError("缺少精确复权因子")
                 if r.get("data_version")!="v2":

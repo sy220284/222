@@ -117,17 +117,33 @@ class Workspace:
                 raw=self.workbench("raw")._get(a["ticker"],a.get("as_of"))
                 return self.save([sina_hfq(raw)])
             if name=="fetch_daily":
-                source=a["provider"];ticker=a["ticker"];start=date.fromisoformat(a["start"]);end=date.fromisoformat(a["as_of"])
-                if source=="tencent":
-                    from .p1data import tencent_daily
-                    s=tencent_daily(ticker,basis,start,end)
-                elif source=="akshare":s=providers.daily(ticker,basis,start,end)
-                elif source=="baostock":s=baostock_series(ticker,basis,start,end)
-                elif source=="cnequity":
+                from . import p1data
+                from .domain import symbol
+                from hashlib import sha256
+                source=a["provider"];ticker=symbol(a["ticker"]);start=date.fromisoformat(a["start"]);end=date.fromisoformat(a["as_of"])
+                providers._completed(end)
+                if start>end:raise ValueError("日期范围无效")
+                query={"provider":source,"ticker":ticker,"basis":basis,"start":str(start),"end":str(end)}
+                if source=="cnequity":
                     if not self.config["cne_url"]:raise ValueError("启动时尚未配置 CNEquity")
-                    s=CNEquity(self.config["cne_url"],os.environ.get("CNE_TOKEN")).bars(ticker,basis,start,end)
-                else:raise ValueError("未知行情源")
-                return self.save([s])
+                    query["source_instance"]=sha256((self.config["cne_url"]+"\0"+os.environ.get("CNE_TOKEN","")).encode()).hexdigest()
+                with closing(evidence.connect(self.path)) as db:
+                    def load_daily():
+                        sessions=providers.calendar(start,end)
+                        if source=="tencent":s=p1data.tencent_daily(ticker,basis,start,end)
+                        elif source=="akshare":s=providers.daily(ticker,basis,start,end)
+                        elif source=="baostock":s=baostock_series(ticker,basis,start,end)
+                        elif source=="cnequity":s=CNEquity(self.config["cne_url"],os.environ.get("CNE_TOKEN")).bars(ticker,basis,start,end)
+                        elif source=="tdx-package":
+                            if basis!="raw":raise ValueError("盘后包只提供原始价格")
+                            def one(day):
+                                return data_cache.fetch(db,{"provider":"tdx-package","day":str(day)},lambda:p1data.daily_package(day),refresh=a.get("refresh",False))["value"]
+                            s,_=p1data.package_series(ticker,start,end,sessions,one)
+                        else:raise ValueError("未知行情源")
+                        return {"series":evidence.series_payload(s),"coverage":p1data.series_coverage(s,start,end,sessions)}
+                    cached=data_cache.fetch(db,query,load_daily,refresh=a.get("refresh",False))
+                return {"catalog":self.save([restore(cached["value"]["series"])]),"coverage":cached["value"]["coverage"],
+                        "cache_hit":cached["cache_hit"],"fetched_at":cached["fetched_at"],"input_digest":cached["digest"]}
             if name=="rotation":
                 from .events import rotation
                 return rotation(a["sectors"],a["as_of"])
