@@ -206,6 +206,12 @@ class Workspace:
                 return baostock_chip(a["ticker"],date.fromisoformat(a["start"]),date.fromisoformat(a["as_of"]),a.get("bins",50),a.get("include_history",False))
             if name in ("flows","chip","dragon-tiger","announcements","news","fundamentals"):
                 t=a["ticker"];d=date.fromisoformat(a["as_of"])
+                if name=="flows":
+                    source=a.get("source","eastmoney")
+                    if source=="sina":
+                        from .financials import sina_flow
+                        return sina_flow(t,date.fromisoformat(a["start"]),d)
+                    if source!="eastmoney":raise ValueError("资金流来源须为eastmoney或sina")
                 if name=="fundamentals":
                     if not self.config["cne_url"]:raise ValueError("启动时尚未配置 CNEquity")
                     return CNEquity(self.config["cne_url"],os.environ.get("CNE_TOKEN")).fundamentals(t,d)
@@ -277,7 +283,7 @@ class Workspace:
             elif name=="research":
                 from .research import build,synthesize
                 selected=a.get("sources",[])
-                allowed={"flows","chip","dragon-tiger","announcements","news","fundamentals"}
+                allowed={"flows","sina-flow","chip","chip-model","dragon-tiger","announcements","news","fundamentals","financial-reconstruction","industry-chain"}
                 if not isinstance(selected,list) or any(x not in allowed for x in selected):raise ValueError("研究证据来源无效")
                 s=w._get(a["ticker"],a.get("as_of"));extras={};failures={}
                 for source_name in dict.fromkeys(selected):

@@ -39,7 +39,7 @@ def financials(ticker,as_of,years=2,bs=None):
     return {"symbol":ticker,"as_of":str(as_of),"observed_at":datetime.now(timezone.utc).isoformat(),"source":"BaoStock quarterly financials","quality":"historical_reconstructed","pit_is_exact":False,"coverage":coverage,"missing_publication_dates":excluded,"rows":sorted(rows,key=lambda r:(r["report_period"],r["family"],r["published_date"])),"warning":"回填财务数值可能经过事后修订，不进入严格PIT训练；严格财报另用CNEquity"}
 
 def sina_flow(ticker,start,as_of,days=60):
-    """Port of a-stock-data fund_flow_backup, preserving original provider fields."""
+    """Port of a-stock-data fund_flow_backup @0121f1ed0fa44025c13f96cb8b03062b31fc3938; preserve original provider fields."""
     import urllib.request,json
     from .p1data import vendor_code
     _completed(as_of);ticker=symbol(ticker)
