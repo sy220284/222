@@ -65,6 +65,17 @@ class Workspace:
                 if not isinstance(content,str) or len(content)>24_000_000:raise ValueError("文件过大或格式无效")
                 ds=csv_text(content,basis,date.fromisoformat(a["as_of"]))
                 return self.save(ds.values())
+            if name=="historical-universe":
+                from .universe import baostock_members,cne_members
+                days=[date.fromisoformat(d) for d in a["dates"]]
+                if not 1<=len(days)<=60 or days!=sorted(set(days)):raise ValueError("日期列表须严格递增，最多60个")
+                if a["provider"]=="baostock":rows=[baostock_members(a["index"],d) for d in days]
+                elif a["provider"]=="cnequity":
+                    if not self.config["cne_url"]:raise ValueError("启动时尚未配置 CNEquity")
+                    client=CNEquity(self.config["cne_url"],os.environ.get("CNE_TOKEN"))
+                    rows=[cne_members(client,a["index"],d,a["expected_count"]) for d in days]
+                else:raise ValueError("未知成分股来源")
+                return {"index":a["index"],"snapshots":rows}
             if name=="fetch_index":
                 from .benchmarks import baostock_index
                 return self.save([baostock_index(a["ticker"],date.fromisoformat(a["start"]),date.fromisoformat(a["as_of"]))])
@@ -129,6 +140,14 @@ class Workspace:
                 from .rl import experiment
                 raw,signal=w._pair(a["ticker"],a.get("as_of"))
                 result=experiment(raw,signal,date.fromisoformat(a["train_end"]),date.fromisoformat(a["test_end"]),a.get("steps",512),engine=a.get("engine","sb3"))
+            elif name=="factor-lab":
+                from .factor_lab import research
+                snapshots=None
+                if a.get("membership_run_id"):
+                    with closing(evidence.connect(self.path)) as db:receipt=journal.detail(db,a["membership_run_id"])
+                    if receipt["action"]!="historical-universe" or receipt["status"]!="completed":raise ValueError("需要已核验的历史成分股研究记录")
+                    snapshots=receipt["result"]["snapshots"]
+                result=research(list(w.adjusted.values()),*(date.fromisoformat(a[k]) for k in ("train_end","selection_end","test_end")),a.get("horizon",5),a.get("budget",40),snapshots,a.get("coverage_min",.9),a.get("top_k",5))
             elif name=="factor-research":
                 from .factors import experiment
                 result=experiment(list(w.adjusted.values()),a["expressions"],a["horizon"],date.fromisoformat(a["train_end"]),date.fromisoformat(a["test_end"]))

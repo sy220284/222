@@ -2,7 +2,7 @@ name: 真实指数共振验收
 on:
   push:
     branches: ["integration/**"]
-    paths: ["alphastock/benchmarks.py","scripts/real_benchmark_probe.py",".github/workflows/benchmark.yml"]
+    paths: ["alphastock/benchmarks.py","alphastock/universe.py","scripts/real_benchmark_probe.py",".github/workflows/benchmark.yml"]
   workflow_dispatch:
 permissions:
   contents: read
