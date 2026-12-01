@@ -32,11 +32,14 @@ def event_study(series,benchmark,events,windows=(1,5,20)):
 def rotation(sectors,as_of,windows=(5,20,60)):
     d=date.fromisoformat(as_of)
     if not sectors or len(sectors)>200 or not windows or any(type(n) is not int or not 1<=n<=250 for n in windows):raise ValueError("板块或窗口参数无效")
-    rows=[]
+    rows=[];aligned=None
     for name,items in sectors.items():
         ds=[date.fromisoformat(x["day"]) for x in items];prices=[float(x["close"]) for x in items]
         if ds!=sorted(set(ds)) or not ds or ds[-1]!=d or any(not isfinite(x) or x<=0 for x in prices):raise ValueError("板块行情必须对齐截止日，不能使用当前成分回填历史")
         if len(prices)<=max(windows):raise ValueError("板块预热样本不足："+name)
+        trailing=ds[-max(windows)-1:]
+        if aligned is None:aligned=trailing
+        elif aligned!=trailing:raise ValueError("板块比较窗口交易日不一致")
         row={"sector":name,**{"r"+str(n):prices[-1]/prices[-n-1]-1 for n in windows}}
         row["rotation_score"]=mean(row["r"+str(n)] for n in windows);rows.append(row)
     rows.sort(key=lambda r:r["rotation_score"],reverse=True)

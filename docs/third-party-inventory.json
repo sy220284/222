@@ -101,7 +101,7 @@
     {
       "repo": "simonlin1212/vibe-astock",
       "license": "Apache-2.0",
-      "mode": "vendored",
+      "mode": "vendored_source",
       "runtime": "8af0123ffd220f788f4444ac165c0c199dbaddfa",
       "review_sha": "8af0123ffd220f788f4444ac165c0c199dbaddfa",
       "local": "alphastock/vendor/vibe_shortline.py",
@@ -126,7 +126,7 @@
     {
       "repo": "jundizhou/easy-stock",
       "license": "PolyForm-Noncommercial-1.0.0",
-      "mode": "vendored",
+      "mode": "vendored_source",
       "runtime": "d0f3ce03561aad3035e92ca847f4a58f7a83cadf",
       "review_sha": "d0f3ce03561aad3035e92ca847f4a58f7a83cadf",
       "local": "alphastock/theme_metrics.py",

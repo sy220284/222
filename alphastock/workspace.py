@@ -1,5 +1,5 @@
 """Explicit local research workspace; all mutations are user initiated."""
-from datetime import date
+from datetime import date,timedelta
 from pathlib import Path
 from contextlib import closing
 from threading import RLock
@@ -166,7 +166,25 @@ class Workspace:
             if name in ("quotes","sectors","concepts","breadth"):
                 return {"quotes":providers.quotes,"sectors":providers.sector_snapshot,"concepts":marketdata.concepts,"breadth":marketdata.breadth}[name]()
             if name=="members":return marketdata.members(a["board"],a.get("kind","industry"))
-            if name=="market-session":return marketdata.market_session(date.fromisoformat(a["as_of"]))
+            if name in ("market-session","market-window","theme-session"):
+                from .p4market import session,cycle,theme_reasons,theme_tree
+                from .p1data import daily_package
+                d=date.fromisoformat(a["as_of"])
+                with closing(evidence.connect(self.path)) as db:
+                    def package(day):
+                        return data_cache.fetch(db,{"provider":"tdx-package","day":str(day)},lambda:daily_package(day),refresh=a.get("refresh",False))["value"]
+                    def run(day):
+                        return data_cache.fetch(db,{"provider":"p4-market-session-v1","day":str(day)},lambda:session(day,package_loader=package),refresh=a.get("refresh",False))["value"]
+                    if name=="market-session":return run(d)
+                    if name=="theme-session":
+                        s=run(d)
+                        return theme_tree(s,theme_reasons(d),theme_reasons(date.fromisoformat(s["previous_date"])))
+                    n=a.get("days",10)
+                    if type(n) is not int or not 5<=n<=60:raise ValueError("情绪窗口须为5—60个交易日")
+                    days=providers.calendar(d-timedelta(days=n*3+30),d)
+                    if len(days)<n or days[-1]!=d:raise ValueError("交易日窗口不完整")
+                    rows=[run(day) for day in days[-n:]]
+                    return {**cycle(rows),"sessions":rows}
             if name=="market-cycle":return marketdata.cycle(a["sessions"])
             if name=="chip-model":
                 from .chip_model import baostock_chip

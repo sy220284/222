@@ -1,0 +1,25 @@
+from datetime import datetime,timedelta
+from zoneinfo import ZoneInfo
+from functools import lru_cache
+import json,sys
+from alphastock.providers import calendar
+from alphastock.p4market import session,cycle,theme_reasons,theme_tree
+from alphastock.p1data import daily_package
+from alphastock.marketdata import _pool_raw
+today=datetime.now(ZoneInfo("Asia/Shanghai")).date()
+days=calendar(today-timedelta(days=30),today-timedelta(days=1))
+end=days[-1]
+if sys.argv[1]=="themes":
+    r=theme_reasons(end)
+    assert r["reasons"]
+    print(json.dumps({"day":str(end),"count":len(r["reasons"]),"note":r["note"]},ensure_ascii=False))
+else:
+    package=lru_cache(maxsize=8)(daily_package)
+    pools=lru_cache(maxsize=32)(_pool_raw)
+    rows=[]
+    for d in days[-5:]:
+        r=session(d,package_loader=package,pool_loader=pools)
+        assert r["evidence"] and all(e["declared_total"]==e["verified_rows"] for e in r["evidence"])
+        print(json.dumps({"day":str(d),"limit_up":r["limit_up_count"],"broken":r["broken_count"],"limit_down":r["limit_down_count"],"return_coverage":r["return_coverage"],"breadth":r["breadth"]},ensure_ascii=False),flush=True)
+        rows.append(r)
+    print(json.dumps(cycle(rows),ensure_ascii=False))
