@@ -57,7 +57,8 @@ class CNEquity:
             raise RuntimeError(str(payload))
         return payload
     def dataset(self,name,tickers,start,end):
-        allowed={"trading_status","limit_prices","corporate_actions","index_constituents","industry_members","fund_flow","margin_trading","dragon_tiger","share_unlock_schedule","northbound_holdings","valuation_metrics","announcement_index","business_segments"}
+        date_fields={"trading_status":"trade_date","limit_prices":"trade_date","corporate_actions":"ex_date","index_constituents":"as_of_date","industry_members":"as_of_date","fund_flow":"trade_date","margin_trading":"trade_date","dragon_tiger":"trade_date","share_unlock_schedule":"unlock_date","northbound_holdings":"trade_date","valuation_metrics":"trade_date","announcement_index":"announce_date","business_segments":"period_end"}
+        allowed=set(date_fields)
         if name not in allowed or start>end or not tickers:raise ValueError("数据集或查询范围无效")
         tickers=list(dict.fromkeys(symbol(t) for t in tickers))
         offset=0;total=None;rows=[];mode=None
@@ -69,6 +70,7 @@ class CNEquity:
             for row in p["rows"]:
                 r=dict(zip(p["columns"],row,strict=True))
                 if r.get("symbol") not in tickers or not r.get("source"):raise ValueError("证券标识或来源无法核验")
+                if not start<=date.fromisoformat(r[date_fields[name]])<=end:raise ValueError("数据集返回日期越界")
                 rows.append(r)
             offset+=p["returned"]
             if not p["truncated"]:break

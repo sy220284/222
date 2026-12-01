@@ -54,8 +54,11 @@ def daily(ticker,basis,start,as_of,ak=None):
     return Series(ticker,basis,as_of,"AKShare:Eastmoney daily",tuple(sorted(bars,key=lambda b:b.day)),getattr(ak,"__version__","unknown"))
 
 def calendar(start,end,ak=None):
+    if start>end:raise ValueError("交易日历区间无效")
     ak=ak or _ak()
-    dates=sorted({_date(r["trade_date"]) for r in _records(ak.tool_trade_date_hist_sina(),("trade_date",))})
+    raw=[_date(r["trade_date"]) for r in _records(ak.calendar_trade_date_hist_sina(),("trade_date",))]
+    if len(set(raw))!=len(raw):raise ValueError("交易日历包含重复日期")
+    dates=sorted(raw)
     if not dates or start<dates[0] or end>dates[-1]: raise ValueError("交易日历范围未被数据源覆盖")
     return [d for d in dates if start<=d<=end]
 

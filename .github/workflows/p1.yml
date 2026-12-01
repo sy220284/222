@@ -2,7 +2,7 @@ name: P1真实数据源专项验收
 on:
   push:
     branches: ["integration/**"]
-    paths: ["alphastock/p1data.py","alphastock/vendor/**","alphastock/data_cache.py","scripts/p1_probe.py",".github/workflows/p1.yml"]
+    paths: ["alphastock/p1data.py","alphastock/providers.py","alphastock/data.py","alphastock/workspace.py","alphastock/vendor/**","alphastock/data_cache.py","scripts/p1_probe.py",".github/workflows/p1.yml"]
   workflow_dispatch:
 permissions:
   contents: read

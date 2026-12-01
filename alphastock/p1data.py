@@ -27,10 +27,13 @@ def quote(tickers,upstream=None):
         try: stamp=datetime.strptime(q.pop("quote_time"),"%Y%m%d%H%M%S").replace(tzinfo=CN)
         except (ValueError,TypeError,KeyError) as exc:raise ValueError("腾讯报价缺少可核验时间："+t) from exc
         if stamp>now+timedelta(minutes=1):raise ValueError("报价时间超前")
+        for key in ("price","last_close","open","high","low","limit_up","limit_down"):
+            if q.get(key) is not None and q[key]<=0:q[key]=None
+        if q.get("amount_wan") is not None and q["amount_wan"]<0:raise ValueError("报价成交额无效")
         q.update(symbol=t,quoted_at=stamp.isoformat(),amount_cny=None if q.get("amount_wan") is None else q["amount_wan"]*10000,
                  market_cap_cny=None if q.get("mcap_yi") is None else q["mcap_yi"]*100000000)
         # This is a current observation, not a historical point-in-time reconstruction.
-        q["is_stale"]=q.get("is_stale",False) or stamp.date()<now.astimezone(CN).date()
+        q["is_stale"]=q.get("is_stale",False) or q.get("price") is None or stamp.date()<now.astimezone(CN).date()
         rows.append(q)
     return {"source":"Tencent via a-stock-data","source_url":"https://qt.gtimg.cn/","revision":REVISION,"observed_at":now.isoformat(),"scope":"current_snapshot_only","rows":rows}
 

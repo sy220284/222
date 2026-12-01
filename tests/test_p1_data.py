@@ -54,3 +54,22 @@ class TestP1Data(unittest.TestCase):
         q=sina_adjust(s,"qfq",Fake())
         self.assertEqual([b.close for b in q.bars],[5,5])
         self.assertEqual([b.close for b in s.bars],[10,5])
+
+    def test_calendar_and_partial_workspace(self):
+        from alphastock.providers import calendar
+        from alphastock.workspace import Workspace
+        from alphastock.domain import Bar,Series
+        from unittest.mock import patch
+        from test_providers_learning import Frame
+        d=date(2024,1,2);e=date(2024,1,3)
+        class Fake:
+            def calendar_trade_date_hist_sina(self):return Frame([{"trade_date":str(d)},{"trade_date":str(e)}])
+        self.assertEqual(calendar(d,e,Fake()),[d,e])
+        s=Series("600519.SH","raw",e,"fixture",(Bar(d,10,10,10,10,100),))
+        with tempfile.TemporaryDirectory() as td:
+            w=Workspace(td)
+            with patch("alphastock.providers.calendar",return_value=[d,e]),patch("alphastock.workspace.baostock_series",return_value=s):
+                r=w.dispatch("fetch_daily",{"ticker":s.ticker,"provider":"baostock","start":str(d),"as_of":str(e),"basis":"raw"})
+            self.assertFalse(r["activated"])
+            self.assertEqual(w.catalog(),[])
+            self.assertEqual(r["coverage"]["unknown_sessions"],[str(e)])
