@@ -115,54 +115,9 @@ def _pool_raw(endpoint,day,request=None):
     return rows,{"endpoint":endpoint,"qdate":stamp,"count":len(rows),"declared_total":total}
 
 def market_session(day,ak=None,request=None):
-    _completed(day)
-    sessions=calendar(day-timedelta(days=30),day,ak)
-    if len(sessions)<2 or sessions[-1]!=day: raise ValueError("目标日不是已完成交易日")
-    prev=sessions[-2];evidence=[]
-    def get(name,d):
-        rows,meta=_pool_raw(name,d,request);evidence.append({**meta,"requested":d.isoformat()});return rows
-    def parse(zt,zb,d):
-        boards={};groups={}
-        for r in zt:
-            c=_code(r["c"]);n=r["lbc"]
-            if type(n) is not int or n<1 or c in boards: raise ValueError("连板池字段不合法")
-            boards[c]=n;groups[c]=str(r.get("hybk","未知"))
-        broken=frozenset(_code(r["c"]) for r in zb)
-        return Pool(d,boards,broken,True,"Eastmoney vendor pools"),groups
-    yesterday,_=parse(get("getTopicZTPool",prev),get("getTopicZBPool",prev),prev)
-    today,groups=parse(get("getTopicZTPool",day),get("getTopicZBPool",day),day)
-    settled=get("getYesterdayZTPool",day);returns={}
-    for r in settled:
-        c=_code(r["c"])
-        if c in returns: raise ValueError("昨日涨停记录重复")
-        if c in yesterday.boards and r.get("ylbc")!=yesterday.boards[c]:
-            raise ValueError("昨日涨停池与定稿连板数不一致")
-        if r.get("zdp") is not None: returns[c]=float(r["zdp"])/100
-    if set(returns)-set(yesterday.boards): raise ValueError("定稿记录日期或股票池不一致")
-    result=sentiment(yesterday,today,returns)
-    down=get("getTopicDTPool",day)
-    themes={}
-    for code,n in today.boards.items():
-        name=groups[code];themes[name]=themes.get(name,0)+n*n
-    total=sum(themes.values())
-    result.update({"limit_down_count":len({_code(r["c"]) for r in down}),
-                   "industry_focus":sorted([{"industry":k,"weight":v/total} for k,v in themes.items()],key=lambda r:-r["weight"]) if total else [],
-                   "evidence":evidence,"scope":"供应商定义的涨停/炸板/跌停池",
-                   "warning":"未独立证明全市场完整覆盖；定稿缺失股票的收益不填零"})
-    return result
+    from .p4market import session
+    return session(day,ak,request)
 
 def cycle(sessions):
-    if len(sessions)<5 or len(sessions)>60: raise ValueError("情绪周期需要5—60个连续交易日记录")
-    days=[r["date"] for r in sessions]
-    if days!=sorted(set(days)): raise ValueError("周期日期重复或乱序")
-    cols=("limit_up_count","highest_board","broken_rate")
-    if any(r.get(k) is None for r in sessions for k in cols): raise ValueError("情绪周期有缺失数据")
-    def scale(k,x):
-        a=[r[k] for r in sessions];lo,hi=min(a),max(a)
-        return (x-lo)/(hi-lo) if hi>lo else .5
-    scores=[(scale("limit_up_count",r["limit_up_count"])+scale("highest_board",r["highest_board"])+1-scale("broken_rate",r["broken_rate"]))/3 for r in sessions]
-    # Relative to the supplied trailing window, not an absolute probability.
-    last=scores[-1];delta=last-mean(scores[-4:-1])
-    phase="高热" if last>=.75 else "低迷" if last<=.25 else "修复" if delta>.1 else "退潮" if delta<-.1 else "震荡"
-    return {"date":days[-1],"score":last,"phase":phase,"trend":delta,"history":[{"date":d,"score":s} for d,s in zip(days,scores)],
-            "warning":"窗口相对评分，不能视作上涨概率"}
+    from .p4market import cycle as run
+    return run(sessions)
