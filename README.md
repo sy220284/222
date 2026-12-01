@@ -58,3 +58,5 @@ Web 可操作组合资金回测、历史成分股、波浪目标验证、四阶�
 
 ## 基础工程审计
 `python scripts/audit_p0.py` 核对原方案23个上游、直接依赖声明和授权状态；`alphastock runtime-info` 查看代码、契约及实际依赖版本。P0验收以 [P0验收清单](docs/P0-ACCEPTANCE.zh-CN.md) 和最新CI为准。完整第三方分发许可尚未批准，当前仅限研究运行。
+
+阶段闭环状态见 [阶段门禁](docs/STAGE-GATES.zh-CN.md)。P0 基础工程已验收，P1 开放；后续按阶段验证。
