@@ -252,3 +252,262 @@ export function profitRatioSeries(rows, bins = 50) {
   }
   return { ratios, avgCosts }
 }
+
+export function smaValues(closes, period) {
+  const out = []
+  for (let i = 0; i < closes.length; i++) {
+    if (i < period - 1) {
+      out.push(null)
+      continue
+    }
+    let s = 0
+    for (let j = 0; j < period; j++) s += closes[i - j]
+    out.push(s / period)
+  }
+  return out
+}
+
+export function emaFinite(values, period) {
+  const out = []
+  const k = 2 / (period + 1)
+  let ema = null
+  for (let i = 0; i < values.length; i++) {
+    const v = values[i]
+    if (!Number.isFinite(v)) {
+      out.push(null)
+      continue
+    }
+    if (ema === null) {
+      if (i < period - 1) {
+        out.push(null)
+        continue
+      }
+      let s = 0
+      let ok = true
+      for (let j = i - period + 1; j <= i; j++) {
+        if (!Number.isFinite(values[j])) {
+          ok = false
+          break
+        }
+        s += values[j]
+      }
+      if (!ok) {
+        out.push(null)
+        continue
+      }
+      ema = s / period
+      out.push(ema)
+    } else {
+      ema = v * k + ema * (1 - k)
+      out.push(ema)
+    }
+  }
+  return out
+}
+
+export function emaLeadingNull(series, period) {
+  const out = series.map(() => null)
+  const k = 2 / (period + 1)
+  let ema = null
+  let sum = 0
+  let cnt = 0
+  for (let i = 0; i < series.length; i++) {
+    const v = series[i]
+    if (v == null || !Number.isFinite(v)) {
+      out[i] = null
+      continue
+    }
+    if (ema === null) {
+      sum += v
+      cnt++
+      if (cnt < period) {
+        out[i] = null
+        continue
+      }
+      if (cnt === period) {
+        ema = sum / period
+        out[i] = ema
+      }
+    } else {
+      ema = v * k + ema * (1 - k)
+      out[i] = ema
+    }
+  }
+  return out
+}
+
+export function weightedMaValues(values, period) {
+  const out = []
+  const denom = period * (period + 1) / 2
+  for (let i = 0; i < values.length; i++) {
+    if (i < period - 1) { out.push(null); continue }
+    let sum = 0
+    let ok = true
+    for (let j = 0; j < period; j++) {
+      const v = values[i - period + 1 + j]
+      if (v == null || !Number.isFinite(v)) { ok = false; break }
+      sum += v * (j + 1)
+    }
+    out.push(ok ? sum / denom : null)
+  }
+  return out
+}
+
+export function bollingerBands(closes, period, mult) {
+  const mid = smaValues(closes, period)
+  const upper = []
+  const lower = []
+  for (let i = 0; i < closes.length; i++) {
+    if (i < period - 1) {
+      upper.push(null)
+      lower.push(null)
+      continue
+    }
+    const m = mid[i]
+    let sumSq = 0
+    for (let j = 0; j < period; j++) {
+      const d = closes[i - j] - m
+      sumSq += d * d
+    }
+    const std = Math.sqrt(sumSq / period)
+    upper.push(m + mult * std)
+    lower.push(m - mult * std)
+  }
+  return { upper, mid, lower }
+}
+
+export function obvValues(closes, vols) {
+  if (!closes.length) return []
+  const out = []
+  let obv = vols[0] || 0
+  out.push(obv)
+  for (let i = 1; i < closes.length; i++) {
+    const ch = closes[i] - closes[i - 1]
+    if (ch > 0) obv += vols[i] || 0
+    else if (ch < 0) obv -= vols[i] || 0
+    out.push(obv)
+  }
+  return out
+}
+
+export function macdBundle(closes) {
+  const ema12 = emaFinite(closes, 12)
+  const ema26 = emaFinite(closes, 26)
+  const dif = closes.map((_, i) =>
+    ema12[i] != null && ema26[i] != null ? ema12[i] - ema26[i] : null,
+  )
+  const dea = emaLeadingNull(dif, 9)
+  const hist = dif.map((d, i) =>
+    d != null && dea[i] != null ? 2 * (d - dea[i]) : null,
+  )
+  return { dif, dea, hist }
+}
+
+export function kdjBundle(highs, lows, closes, n = 9) {
+  const len = closes.length
+  const rsv = new Array(len).fill(null)
+  for (let i = n - 1; i < len; i++) {
+    let hn = -Infinity
+    let ln = Infinity
+    for (let j = 0; j < n; j++) {
+      hn = Math.max(hn, highs[i - j])
+      ln = Math.min(ln, lows[i - j])
+    }
+    const c = closes[i]
+    rsv[i] = hn === ln ? 50 : ((c - ln) / (hn - ln)) * 100
+  }
+  const K = new Array(len).fill(null)
+  const D = new Array(len).fill(null)
+  const J = new Array(len).fill(null)
+  let pk = 50
+  let pd = 50
+  for (let i = 0; i < len; i++) {
+    const r = rsv[i]
+    if (r == null) continue
+    pk = (2 * pk + r) / 3
+    pd = (2 * pd + pk) / 3
+    K[i] = pk
+    D[i] = pd
+    J[i] = 3 * pk - 2 * pd
+  }
+  return { K, D, J }
+}
+
+export function rsiBundle(closes, period = 14) {
+  const out = new Array(closes.length).fill(null)
+  for (let i = period; i < closes.length; i++) {
+    let gain = 0
+    let loss = 0
+    for (let j = 0; j < period; j++) {
+      const ch = closes[i - j] - closes[i - j - 1]
+      if (ch >= 0) gain += ch
+      else loss -= ch
+    }
+    const ag = gain / period
+    const al = loss / period
+    out[i] = al === 0 ? 100 : 100 - 100 / (1 + ag / al)
+  }
+  return out
+}
+
+export function atrValues(highs, lows, closes, period = 14) {
+  const len = closes.length
+  if (len < 2) return new Array(len).fill(null)
+  const tr = new Array(len).fill(null)
+  tr[0] = highs[0] - lows[0]
+  for (let i = 1; i < len; i++) {
+    tr[i] = Math.max(
+      highs[i] - lows[i],
+      Math.abs(highs[i] - closes[i - 1]),
+      Math.abs(lows[i] - closes[i - 1]),
+    )
+  }
+  const out = new Array(len).fill(null)
+  let sum = 0
+  for (let i = 0; i < period && i < len; i++) {
+    sum += tr[i]
+  }
+  if (len >= period) {
+    out[period - 1] = sum / period
+    for (let i = period; i < len; i++) {
+      out[i] = (out[i - 1] * (period - 1) + tr[i]) / period
+    }
+  }
+  return out
+}
+
+export function vwapValues(highs, lows, closes, vols, period = 20) {
+  const len = closes.length
+  const out = new Array(len).fill(null)
+  for (let i = period - 1; i < len; i++) {
+    let sumPV = 0
+    let sumV = 0
+    for (let j = 0; j < period; j++) {
+      const tp = (highs[i - j] + lows[i - j] + closes[i - j]) / 3
+      sumPV += tp * vols[i - j]
+      sumV += vols[i - j]
+    }
+    out[i] = sumV > 0 ? sumPV / sumV : null
+  }
+  return out
+}
+
+export function mfiValues(highs, lows, closes, vols, period = 14) {
+  const len = closes.length
+  if (len < 2) return new Array(len).fill(null)
+  const tp = closes.map((_, i) => (highs[i] + lows[i] + closes[i]) / 3)
+  const mf = tp.map((t, i) => t * vols[i])
+  const out = new Array(len).fill(null)
+  for (let i = period; i < len; i++) {
+    let posMF = 0
+    let negMF = 0
+    for (let j = 0; j < period; j++) {
+      const idx = i - j
+      if (tp[idx] > tp[idx - 1]) posMF += mf[idx]
+      else if (tp[idx] < tp[idx - 1]) negMF += mf[idx]
+    }
+    out[i] = negMF === 0 ? 100 : 100 - 100 / (1 + posMF / negMF)
+  }
+  return out
+}
+

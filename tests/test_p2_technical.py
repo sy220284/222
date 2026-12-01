@@ -67,3 +67,55 @@ class GoStockReferenceTests(unittest.TestCase):
         self.assertEqual(d["profit_ratio"],native["d"]["profitRatio"])
         self.assertEqual(history(bars,turn)[:-1],history(bars[:-1],turn[:-1]))
         self.assertEqual([x for x in p if x["idx"]<len(bars)-1],candle_patterns(bars[:-1]))
+
+
+@unittest.skipUnless(shutil.which("node"),"native JavaScript reference requires Node")
+class IndicatorReferenceTests(unittest.TestCase):
+    def test_all_prefix_values(self):
+        from alphastock.analysis import sma,ema,rsi,atr,kdj,adx,vwap_proxy
+        from alphastock.go_stock import rsi_sma
+        from statistics import mean,pstdev
+        from math import sin
+        from alphastock.domain import Series
+        bars=tuple(Bar(date(2024,1,1)+timedelta(days=i),10+i*.03+sin(i*.4),11+i*.03+sin(i*.4),9+i*.03+sin(i*.4),10+i*.03+sin(i*.4),100+i) for i in range(90))
+        rows=[{"open":b.open,"high":b.high,"low":b.low,"close":b.close,"volume":b.volume} for b in bars]
+        ref=(Path(__file__).resolve().parents[1]/"alphastock/vendor/go_stock_reference.mjs").as_uri()
+        script="import * as m from "+json.dumps(ref)+";const r=JSON.parse(process.argv[1]);const [h,l,c,v]=['high','low','close','volume'].map(k=>r.map(x=>x[k]));console.log(JSON.stringify({ma:m.smaValues(c,20),ema:m.emaFinite(c,26),macd:m.macdBundle(c),boll:m.bollingerBands(c,20,2),rsi:m.rsiBundle(c,14),atr:m.atrValues(h,l,c,14),kdj:m.kdjBundle(h,l,c),vwap:m.vwapValues(h,l,c,v,20),mfi:m.mfiValues(h,l,c,v,14)}));"
+        native=json.loads(subprocess.check_output(["node","--input-type=module","-e",script,json.dumps(rows)],text=True))
+        x=[b.close for b in bars]
+        def check(actual,expected):
+            if expected is None:self.assertIsNone(actual)
+            else:self.assertAlmostEqual(actual,expected,places=8)
+        for i,b in enumerate(bars):
+            check(sma(x,20)[i],native["ma"][i]);check(ema(x,26)[i],native["ema"][i])
+            check(atr(bars)[i],native["atr"][i]);check(rsi_sma(x)[i],native["rsi"][i])
+            check(vwap_proxy(bars[:i+1]),native["vwap"][i])
+            k=kdj(bars[:i+1])
+            for a,z in (("k","K"),("d","D"),("j","J")):check(k[a] if k else None,native["kdj"][z][i])
+            from alphastock.analysis import indicators
+            s=Series("600519.SH","raw",b.day,"fixture",bars[:i+1]);q=indicators(s)
+            for a,z in (("macd_dif","dif"),("macd_dea","dea"),("macd_hist","hist")):check(q[a],native["macd"][z][i])
+            check(q["boll_upper"],native["boll"]["upper"][i]);check(q["boll_lower"],native["boll"]["lower"][i])
+            # Independent closed-form Wilder gain/loss; distinguishes rolling-SMA RSI.
+            if i<14:self.assertIsNone(q["rsi14"])
+            else:
+                changes=[x[j]-x[j-1] for j in range(1,i+1)]
+                def w(vals):return mean(vals[:14])*(13/14)**(i-14)+sum(vals[j]*(13/14)**(i-j-1)/14 for j in range(14,i))
+                g,l=w([max(z,0) for z in changes]),w([max(-z,0) for z in changes])
+                check(q["rsi14"],50 if g==l==0 else 100 if l==0 else 100-100/(1+g/l))
+            if importlib.util.find_spec("numpy") and importlib.util.find_spec("pandas") and i>=27:
+                a=technical_snapshot(s)
+                for k,j in (("adx","adx_14"),("plus_di","plus_di_14"),("minus_di","minus_di_14")):check(a["basic"]["adx14"][k],a["factors"][j])
+                check(a["factors"]["mfi_14"],native["mfi"][i])
+
+class ChipBasisTests(unittest.TestCase):
+    def test_split_cost_basis_and_prefix(self):
+        from alphastock.chip_model import rebase_cost_bars,normalized_history
+        d=date(2024,1,1)
+        r=(Bar(d,10,10,10,10,100,amount=1000),Bar(d+timedelta(days=1),5,5,5,5,200,amount=1000))
+        a=(Bar(d,10,10,10,10,100),Bar(d+timedelta(days=1),10,10,10,10,200))
+        raw=Series("600519.SH","raw",r[-1].day,"fixture",r);hfq=Series(raw.ticker,"hfq",raw.as_of,"fixture",a)
+        rebased=rebase_cost_bars(raw,hfq)
+        self.assertEqual([b.close for b in rebased],[5,5]);self.assertEqual(rebased[0].amount,500)
+        h=normalized_history(raw,hfq,[1,2],50)
+        self.assertEqual(h[:1],normalized_history(raw.prefix(d),hfq.prefix(d),[1],50))

@@ -71,3 +71,14 @@ def history(bars,turnover_pct,bins=50):
     if len(bars)>500:raise ValueError("逐日筹码历史最多500根，避免平方级计算")
     return [{"day":str(b.day),"avg_cost":r["avg_cost"],"profit_ratio":r["profit_ratio"],"status":r["status"]}
             for i,b in enumerate(bars) for r in [distribution(bars[:i+1],turnover_pct[:i+1],bins)]]
+
+
+def rsi_sma(closes,period=14):
+    """Exact go-stock rolling simple-average RSI variant; canonical Wilder RSI remains distinct."""
+    out=[None]*len(closes)
+    for i in range(period,len(closes)):
+        changes=[closes[j]-closes[j-1] for j in range(i-period+1,i+1)]
+        gain=sum(max(0,c) for c in changes)/period
+        loss=sum(max(0,-c) for c in changes)/period
+        out[i]=100 if loss==0 else 100-100/(1+gain/loss)
+    return out

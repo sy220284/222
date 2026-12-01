@@ -51,12 +51,13 @@ def technical_snapshot(s:Series,raw:Series|None=None):
         elif [b.day for b in tail]!=[b.day for b in s.bars[-20:]]:status="unaligned_sessions"
         elif all(b.amount is not None for b in tail) and sum(b.volume for b in tail)>0:
             exact=sum(b.amount for b in tail)/sum(b.volume for b in tail);status="available"
-    from .go_stock import candle_patterns,UPSTREAM as pattern_version
+    from .go_stock import candle_patterns,rsi_sma,UPSTREAM as pattern_version
+    basic["rsi14_sma_go_stock"]=rsi_sma([b.close for b in s.bars])[-1]
     return {"candle_patterns":candle_patterns(s.bars),"pattern_algorithm":pattern_version,"symbol":s.ticker,"as_of":str(s.as_of),"last_bar":str(s.bars[-1].day),"basis":s.basis,
             "source":s.source,"dataset_version":s.dataset_version,"algorithm":UPSTREAM,
             "basic":basic,"factors":q,"raw_vwap20":{"value":exact,"status":status,"unit":"CNY/share","basis":"raw"},
             "units":{"volume":"share","amount":"CNY","roc_pct":"percent","price":"CNY/share in stated basis",
-                     "upstream_atr":"EMA first-TR seed; basic ATR uses SMA seed","upstream_kdj":"partial-window seed; basic KDJ starts at nine bars"},
+                     "upstream_atr":"EMA first-TR seed; basic ATR uses SMA seed","upstream_kdj":"partial-window seed; basic KDJ starts at nine bars","rsi14":"Wilder; rsi14_sma_go_stock is original rolling SMA convention"},
             "warnings":["上游综合评分为规则启发式，未校准为概率","筹码估算单独读取原始价供应商数据，不能由OHLCV冒充真实持仓",
                         "复权序列典型价加权代理与原始成交额VWAP不混用"],
             "missing_suspended_sessions":[str(d) for d in s.missing_suspended_sessions]}
