@@ -11,7 +11,7 @@ from .service import Workbench
 
 def restore(payload):
     return Series(payload["ticker"],payload["basis"],date.fromisoformat(payload["as_of"]),payload["source"],
-                  tuple(Bar(**{**r,"day":date.fromisoformat(r["day"])}) for r in payload["bars"]),payload["dataset_version"],tuple(date.fromisoformat(d) for d in payload.get("missing_suspended_sessions",[])))
+                  tuple(Bar(**{**r,"day":date.fromisoformat(r["day"])}) for r in payload["bars"]),payload["dataset_version"],tuple(date.fromisoformat(d) for d in payload.get("missing_suspended_sessions",[])),payload.get("asset_type","stock"))
 
 class Workspace:
     def __init__(self,root,initial=None,raw=None,*,cne_url=None,kronos_checkout=None,model_dir=None,llm_endpoint=None,llm_model=None):
@@ -34,11 +34,11 @@ class Workspace:
         with closing(evidence.connect(self.path)) as db:
             return {(t,b):restore(evidence.load(db,d)["value"]) for t,b,d in db.execute("SELECT ticker,basis,digest FROM active_series ORDER BY ticker,basis")}
     def catalog(self):
-        return [{"symbol":t,"basis":b,"as_of":s.as_of.isoformat(),"last_bar":s.bars[-1].day.isoformat(),"source":s.source,"bars":len(s.bars),"missing_suspended_sessions":len(s.missing_suspended_sessions)} for (t,b),s in self.datasets().items()]
+        return [{"symbol":t,"basis":b,"as_of":s.as_of.isoformat(),"last_bar":s.bars[-1].day.isoformat(),"source":s.source,"bars":len(s.bars),"missing_suspended_sessions":len(s.missing_suspended_sessions),"asset_type":s.asset_type} for (t,b),s in self.datasets().items()]
     def workbench(self,basis="hfq"):
         if basis not in ("hfq","qfq","raw"):raise ValueError("复权口径无效")
         ds=self.datasets()
-        return Workbench({t:s for (t,b),s in ds.items() if b==basis},{t:s for (t,b),s in ds.items() if b=="raw"})
+        return Workbench({t:s for (t,b),s in ds.items() if b==basis and s.asset_type=="stock"},{t:s for (t,b),s in ds.items() if b=="raw" and s.asset_type=="stock"},{t:s for (t,b),s in ds.items() if s.asset_type=="index"})
     def dispatch(self,name,args):
         if not isinstance(args,dict) or not isinstance(name,str):raise ValueError("操作或参数无效")
         with self.lock:
@@ -65,6 +65,9 @@ class Workspace:
                 if not isinstance(content,str) or len(content)>24_000_000:raise ValueError("文件过大或格式无效")
                 ds=csv_text(content,basis,date.fromisoformat(a["as_of"]))
                 return self.save(ds.values())
+            if name=="fetch_index":
+                from .benchmarks import baostock_index
+                return self.save([baostock_index(a["ticker"],date.fromisoformat(a["start"]),date.fromisoformat(a["as_of"]))])
             if name=="fetch_execution_pair":
                 if not self.config["cne_url"]:raise ValueError("启动时尚未配置 CNEquity")
                 raw,adj=CNEquity(self.config["cne_url"],os.environ.get("CNE_TOKEN")).execution_pair(a["ticker"],date.fromisoformat(a["start"]),date.fromisoformat(a["as_of"]))
@@ -121,7 +124,7 @@ class Workspace:
                 result=from_payload(w,a)
             elif name=="event-study":
                 from .events import event_study
-                result=event_study(w._get(a["ticker"],a.get("as_of")),w._get(a["benchmark"],a.get("as_of")),a["events"])
+                result=event_study(w._get(a["ticker"],a.get("as_of")),w._benchmark(a["benchmark"],a.get("as_of")),a["events"])
             elif name=="rl-research":
                 from .rl import experiment
                 raw,signal=w._pair(a["ticker"],a.get("as_of"))

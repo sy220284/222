@@ -25,7 +25,7 @@ def ma_cross(signal:Series,short=5,long=20):
     return {bar.day:int(a[i]>b[i]) for i,bar in enumerate(signal.bars) if b[i] is not None}
 
 def run(raw:Series,signal:Series,targets,capital=100000,commission=.0003,stamp=None,slippage=.001,actions=(),max_open_participation=None):
-    if raw.basis!="raw" or raw.ticker!=signal.ticker or raw.as_of!=signal.as_of:
+    if raw.asset_type!="stock" or signal.asset_type!="stock" or raw.basis!="raw" or raw.ticker!=signal.ticker or raw.as_of!=signal.as_of:
         raise ValueError("成交必须使用同证券同截至日原始价格")
     if signal.basis=="raw": raise ValueError("策略信号必须指定复权行情")
     if raw.missing_suspended_sessions or signal.missing_suspended_sessions:

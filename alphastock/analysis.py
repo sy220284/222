@@ -119,7 +119,7 @@ def behavior(s:Series):
             "max_drawdown":drawdown if ret else None,"positive_day_ratio":sum(x>0 for x in ret)/len(ret) if ret else None}
 
 def relative(s,benchmark,n=60):
-    if n<2 or s.basis!=benchmark.basis or s.as_of!=benchmark.as_of:
+    if n<2 or (s.basis!=benchmark.basis and benchmark.asset_type!="index") or s.as_of!=benchmark.as_of:
         raise ValueError("共振分析需同截止日、同口径，至少两个收益样本")
     a={b.day:b.close for b in s.bars};b={v.day:v.close for v in benchmark.bars}
     days=sorted(a.keys()&b.keys())[-n-1:]
@@ -128,7 +128,7 @@ def relative(s,benchmark,n=60):
     y=[b[t]/b[p]-1 for p,t in zip(days,days[1:])]
     mx,my=mean(x),mean(y)
     cov=mean((u-mx)*(v-my) for u,v in zip(x,y));sx=pstdev(x);sy=pstdev(y)
-    return {"samples":n,"correlation":cov/(sx*sy) if sx and sy else None,"beta":cov/sy**2 if sy else None,
+    return {"samples":n,"benchmark":benchmark.ticker,"benchmark_basis":benchmark.basis,"benchmark_type":benchmark.asset_type,"correlation":cov/(sx*sy) if sx and sy else None,"beta":cov/sy**2 if sy else None,
             "relative_return":a[days[-1]]/a[days[0]]-b[days[-1]]/b[days[0]]}
 
 def report(s,benchmark=None):

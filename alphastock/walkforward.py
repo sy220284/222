@@ -3,6 +3,7 @@ from .domain import Series
 from .backtest import run,ma_cross
 
 def walkforward(raw,adjusted,train=120,test=30,parameters=((5,20),(10,30),(10,60))):
+    if raw.missing_suspended_sessions or adjusted.missing_suspended_sessions:raise ValueError("滚动回测缺少停牌日估值证据")
     if adjusted.basis!="hfq": raise ValueError("滚动历史研究需后复权，不能共享未来前复权锚点")
     if train<2 or test<2 or not parameters or any(not 1<=s<l<train for s,l in parameters):
         raise ValueError("滚动验证窗口或参数无效")

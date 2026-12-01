@@ -24,8 +24,8 @@ def risk(series,weights,benchmark=None):
             "equity":[{"day":d.isoformat(),"value":v} for d,v in zip(dates,equity)],
             "method":"initial weights buy-and-hold, adjusted total value; no rebalancing, fees or cash"}
     if benchmark:
-        if [b.day for b in benchmark.bars]!=dates or (benchmark.basis,benchmark.as_of) not in bases:
+        if [b.day for b in benchmark.bars]!=dates or benchmark.as_of!=next(iter(bases))[1] or (benchmark.asset_type!="index" and (benchmark.basis,benchmark.as_of) not in bases):
             raise ValueError("基准日期/口径不一致")
         br=benchmark.bars[-1].close/benchmark.bars[0].close-1
-        result["benchmark_return"]=br;result["excess_return"]=result["total_return"]-br
+        result["benchmark_basis"]=benchmark.basis;result["benchmark_type"]=benchmark.asset_type;result["benchmark_return"]=br;result["excess_return"]=result["total_return"]-br
     return result

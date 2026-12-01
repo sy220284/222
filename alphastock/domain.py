@@ -54,8 +54,11 @@ class Series:
     bars: tuple[Bar, ...]
     dataset_version: str = "unknown"
     missing_suspended_sessions: tuple[date,...] = ()
+    asset_type: str = "stock"
     def __post_init__(self):
         symbol(self.ticker)
+        if self.asset_type not in ("stock","index") or (self.asset_type=="index" and self.basis!="raw"):
+            raise ValueError("证券类别或指数价格口径无效")
         if self.basis not in ("raw","qfq","hfq"):
             raise ValueError("复权口径不支持")
         if not self.source or not self.bars:
@@ -71,4 +74,4 @@ class Series:
             raise ValueError("研究截止日超出数据范围")
         if self.basis=="qfq" and day!=self.as_of:
             raise ValueError("前复权锚点不随切片自动重建；历史研究使用后复权或重新查询该日锚点")
-        return Series(self.ticker,self.basis,day,self.source,tuple(b for b in self.bars if b.day <= day),self.dataset_version,tuple(d for d in self.missing_suspended_sessions if d<=day))
+        return Series(self.ticker,self.basis,day,self.source,tuple(b for b in self.bars if b.day <= day),self.dataset_version,tuple(d for d in self.missing_suspended_sessions if d<=day),self.asset_type)

@@ -5,7 +5,7 @@ from statistics import mean
 from zoneinfo import ZoneInfo
 
 def event_study(series,benchmark,events,windows=(1,5,20)):
-    if series.basis!="hfq" or benchmark.basis!="hfq" or series.as_of!=benchmark.as_of:
+    if series.basis!="hfq" or (benchmark.basis!="hfq" and benchmark.asset_type!="index") or series.as_of!=benchmark.as_of:
         raise ValueError("事件研究需同截止日的后复权行情")
     if not windows or any(type(n) is not int or not 1<=n<=60 for n in windows):raise ValueError("事件窗口范围1—60")
     a={b.day:b.close for b in series.bars};b={v.day:v.close for v in benchmark.bars}

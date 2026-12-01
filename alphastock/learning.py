@@ -10,7 +10,7 @@ import hashlib
 
 FEATURES=("r5","r20","r60","vol20","dist_ma20","dist_ma60","rsi14","atr_ratio","volume_ratio20","drawdown20")
 def features(series):
-    if series.basis!="hfq": raise ValueError("学习数据须后复权")
+    if series.basis!="hfq" or series.asset_type!="stock": raise ValueError("学习数据须后复权")
     bars=series.bars;x=[b.close for b in bars];r=rsi(x);a=atr(bars);out=[]
     for i in range(60,len(x)):
         p=x[i];v=[b.volume for b in bars[i-20:i]]
