@@ -42,6 +42,19 @@ with tempfile.TemporaryDirectory() as tmp:
                 page.get_by_role("button",name="执行研究").click()
                 page.get_by_text("操作完成",exact=True).wait_for()
                 assert page.locator("#content").get_by_text("600519.SH",exact=True).count()>0
+                page.get_by_role("button",name="波浪目标历史核验",exact=True).click()
+                page.locator('input[name="start"]').fill("2024-01-01")
+                page.get_by_role("button",name="执行研究").click()
+                page.get_by_text("操作完成",exact=True).wait_for()
+                assert page.locator("#content").get_by_text("研究编号：",exact=False).count()>0
+                page.get_by_role("button",name="研究历史",exact=True).click()
+                page.get_by_role("button",name="执行研究").click()
+                page.get_by_text("操作完成",exact=True).wait_for()
+                assert page.locator("#content").get_by_text("wave-validation",exact=True).count()>0
+                page.get_by_role("button",name="研究记录详情",exact=True).click()
+                page.locator('input[name="id"]').fill("1")
+                page.get_by_role("button",name="执行研究").click()
+                page.get_by_text("操作完成",exact=True).wait_for()
                 page.set_viewport_size({"width":390,"height":844})
                 assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
                 browser.close()

@@ -44,3 +44,14 @@ BaoStock 可选依赖：单独安装 baostock，再用 --baostock --start ...；
 
 ## 工作区
 运行 `alphastock web --workspace .alphastock`。可选安装 `.[data,quant,qlib,screen,vibe]`；不同模型依赖可独立安装。PPO实验使用 `.[rl]`，原生FinRL入口需要另外安装审查后的FinRL依赖。FinGPT需自行取得合法权重。浏览器选定研究操作并输入必要参数，不自动启动后台任务。模型档案保存原生LightGBM文本或Ridge数值系数；不反序列化任意pickle。已实际运行的4只股票模型未达到基准，所有模型保持研究状态。详细进度与不足以[实施台账](docs/IMPLEMENTATION-STATUS.zh-CN.md)为准。
+
+## 2026-12-01 扩展操作
+工作区统一调用示例：
+```bash
+alphastock workspace-action --workspace .alphastock --tool catalog
+alphastock workspace-action --workspace .alphastock --tool fetch_index --arguments '{"ticker":"000001.SH","start":"2024-01-02","as_of":"2024-06-28"}'
+alphastock workspace-action --workspace .alphastock --tool historical-universe --arguments '{"provider":"baostock","index":"000300.SH","dates":["2024-06-28"]}'
+alphastock workspace-action --workspace .alphastock --tool history
+alphastock mcp --workspace .alphastock
+```
+Web 可操作组合资金回测、历史成分股、波浪目标验证、四阶段模型比较、自动因子研究和研究档案。历史成分研究要求日期快照完整；静态池不作为无幸存者偏差证据。实际指数价格不参与个股模型或撮合。真实6股票模型比较未通过基准，详见实施台账。CNEquity 真实原生湖互通验收通过，完整采集与全市场覆盖仍须独立核验。

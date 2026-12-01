@@ -51,6 +51,14 @@ def research(universe,train_end,selection_end,test_end,horizon=5,budget=40,snaps
                 group,d,y=eligible[s.ticker,i]
                 if d not in days[group]:continue
                 rows[group].append({"day":d,"y":y});values[group].append(v)
+        # Factor-specific missing values must not shrink the cross-section below
+        # the requested membership coverage, even if other factors are complete.
+        for group in range(3):
+            present=defaultdict(int)
+            for row in rows[group]:present[row["day"]]+=1
+            valid={d for d,n in present.items() if n>=3 and n/(len(members[d]) if members is not None else len(names))>=coverage_min}
+            pairs=[(row,v) for row,v in zip(rows[group],values[group],strict=True) if row["day"] in valid]
+            rows[group]=[r for r,v in pairs];values[group]=[v for r,v in pairs]
         a=rank_ic(rows[0],values[0])
         if a["mean"] is None or a["dates"]<10:continue
         sign=1 if a["mean"]>=0 else -1
