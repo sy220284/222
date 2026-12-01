@@ -57,3 +57,13 @@ def segment_graph(ticker,as_of,ak=None):
     return {"symbol":ticker,"as_of":str(as_of),"observed_at":datetime.now(timezone.utc).isoformat(),"source":"Eastmoney business segments + CNINFO filing date",
             "quality":"historical_reconstructed","period_end":latest,"nodes":nodes,"edges":edges,"industry_tags":detect_tags([r["name"] for r in rows if r["category"]!="按地区分类"]),
             "unverified_relations":["直接供应商","直接客户","认证周期","产能及良率"],"warning":"主营金额为当前供应商回填，可能修订；公告标题仅核对披露日期，未读取正文；仅表达业务构成，不伪造公司供销关系"}
+
+
+def historical_industry(ticker,as_of,frame=None):
+    _completed(as_of);ticker=symbol(ticker)
+    from .vendor.sw_industry import sw_industry_history,sw_industry_as_of,SW_URL
+    if frame is None:frame=sw_industry_history()
+    row=sw_industry_as_of(frame,ticker.split(".")[0],str(as_of))
+    return {"symbol":ticker,"as_of":str(as_of),"source":"申万行业分类调整历史","source_url":SW_URL,"observed_at":datetime.now(timezone.utc).isoformat(),
+            "status":"available" if row else "not_covered","classification":row,"quality":"historical_reconstructed",
+            "warning":"按生效日期回溯当前官方历史表，不承诺旧版本原始发布时间可复原"}

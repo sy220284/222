@@ -40,6 +40,14 @@ elif area=="news":
 elif area=="dragon-tiger":
     r=dragon_tiger("300750.SZ",date(2020,1,1),date(2020,3,31));assert r["rows"]
     emit({"count":len(r["rows"]),"sample":r["rows"][0]})
+elif area=="historical-industry":
+    from alphastock.vendor.sw_industry import sw_industry_history
+    from alphastock.industry_chain import historical_industry
+    frame=sw_industry_history()
+    rows=[historical_industry("000001.SZ",date(y,1,1),frame) for y in (2013,2016,2026)]
+    assert all(r["status"]=="available" and r["classification"]["since"]<=r["as_of"] for r in rows)
+    assert len({r["classification"]["industry_code"] for r in rows})>=2
+    emit({"history_rows":len(frame),"sample":rows})
 elif area=="rotation":
     start=date(2025,1,2);end=date(2025,12,31)
     ss=[tencent_sector_index(t,start,end) for t in ("000932.SH","000933.SH","000934.SH")]

@@ -260,9 +260,10 @@
       "mode": "vendored_source",
       "runtime": "0121f1ed0fa44025c13f96cb8b03062b31fc3938",
       "review_sha": "0121f1ed0fa44025c13f96cb8b03062b31fc3938",
-      "local": "alphastock/vendor/a_stock_data.py; alphastock/p1data.py; alphastock/financials.py",
+      "local": "alphastock/vendor/a_stock_data.py; alphastock/p1data.py; alphastock/financials.py; alphastock/vendor/sw_industry.py",
       "vendored_files": [
-        "alphastock/vendor/a_stock_data.py"
+        "alphastock/vendor/a_stock_data.py",
+        "alphastock/vendor/sw_industry.py"
       ],
       "redistribution": "blocked_pending_review",
       "note": "按用户要求直接提取上游数据函数，保留Apache许可；不将数据源授权视为代码许可；P4移植新浪资金流并独立保留来源及字段",

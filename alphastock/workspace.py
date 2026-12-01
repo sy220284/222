@@ -155,12 +155,13 @@ class Workspace:
                 return {"catalog":catalog,"coverage":cached["value"]["coverage"],"activated":complete,
                         "status":"available" if complete else "partial_not_activated",
                         "cache_hit":cached["cache_hit"],"fetched_at":cached["fetched_at"],"input_digest":cached["digest"]}
-            if name in ("financial-reconstruction","sina-flow","industry-chain"):
+            if name in ("financial-reconstruction","sina-flow","industry-chain","historical-industry"):
                 from .financials import financials,sina_flow
-                from .industry_chain import segment_graph
+                from .industry_chain import segment_graph,historical_industry
                 d=date.fromisoformat(a["as_of"]);t=a["ticker"]
                 if name=="financial-reconstruction":return financials(t,d,a.get("years",2))
                 if name=="sina-flow":return sina_flow(t,date.fromisoformat(a["start"]),d)
+                if name=="historical-industry":return historical_industry(t,d)
                 return segment_graph(t,d)
             if name=="sector-rotation":
                 from .benchmarks import tencent_sector_index
@@ -283,7 +284,7 @@ class Workspace:
             elif name=="research":
                 from .research import build,synthesize
                 selected=a.get("sources",[])
-                allowed={"flows","sina-flow","chip","chip-model","dragon-tiger","announcements","news","fundamentals","financial-reconstruction","industry-chain"}
+                allowed={"flows","sina-flow","chip","chip-model","dragon-tiger","announcements","news","fundamentals","financial-reconstruction","industry-chain","historical-industry"}
                 if not isinstance(selected,list) or any(x not in allowed for x in selected):raise ValueError("研究证据来源无效")
                 s=w._get(a["ticker"],a.get("as_of"));extras={};failures={}
                 for source_name in dict.fromkeys(selected):

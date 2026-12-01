@@ -19,6 +19,7 @@ TOOLS=[
 ]
 
 WORKSPACE_TOOLS=[
+ {"name":"historical-industry","description":"按生效日查询申万历史分类","inputSchema":_schema({"ticker":S,"as_of":S},["ticker","as_of"])},
  {"name":"financial-reconstruction","description":"披露日期可核对的历史回填财务数据，非严格PIT","inputSchema":_schema({"ticker":S,"as_of":S,"years":I},["ticker","as_of"])},
  {"name":"industry-chain","description":"主营业务与产业标签证据图，不推测供应关系","inputSchema":_schema({"ticker":S,"as_of":S},["ticker","as_of"])},
  {"name":"flows","description":"资金流数据，明确区分东方财富与新浪口径","inputSchema":_schema({"ticker":S,"start":S,"as_of":S,"source":S},["ticker","start","as_of"])},
