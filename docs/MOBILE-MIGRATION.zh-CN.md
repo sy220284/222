@@ -58,3 +58,5 @@ mobile/core是Android兼容的纯Kotlin共享内核（JVM 17），包括固定De
 ## 首次验收记录
 - b1ef40e7 的 Kotlin 共享内核两轮构建及单元测试均通过（[46677625239](https://github.com/sy220284/222/actions/runs/46677625239)、[46677644385](https://github.com/sy220284/222/actions/runs/46677644385)）。验证本地收益区间、正则拟合、DeepSeek协议与拒绝未提供证据；模型响应为测试夹具，未进行真实云端调用。
 - 1aca9fde 的首次Android构建 [46678144856](https://github.com/sy220284/222/actions/runs/46678144856) 在执行sdkmanager前置步骤失败（命令不存在）；新增显式Android SDK安装，待重跑。不得提前标记APK或设备测试通过。
+
+- 46678338126的SDK初始化已下载命令行工具，但第三方setup-android@v3默认请求过时的`tools`包，官方仓库不再提供。已依据该Action的公开参数明确指定platform-tools、android-35及build-tools，不依赖废弃包；继续进行原生构建。
