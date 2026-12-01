@@ -51,7 +51,8 @@ def technical_snapshot(s:Series,raw:Series|None=None):
         elif [b.day for b in tail]!=[b.day for b in s.bars[-20:]]:status="unaligned_sessions"
         elif all(b.amount is not None for b in tail) and sum(b.volume for b in tail)>0:
             exact=sum(b.amount for b in tail)/sum(b.volume for b in tail);status="available"
-    return {"symbol":s.ticker,"as_of":str(s.as_of),"last_bar":str(s.bars[-1].day),"basis":s.basis,
+    from .go_stock import candle_patterns,UPSTREAM as pattern_version
+    return {"candle_patterns":candle_patterns(s.bars),"pattern_algorithm":pattern_version,"symbol":s.ticker,"as_of":str(s.as_of),"last_bar":str(s.bars[-1].day),"basis":s.basis,
             "source":s.source,"dataset_version":s.dataset_version,"algorithm":UPSTREAM,
             "basic":basic,"factors":q,"raw_vwap20":{"value":exact,"status":status,"unit":"CNY/share","basis":"raw"},
             "units":{"volume":"share","amount":"CNY","roc_pct":"percent","price":"CNY/share in stated basis",

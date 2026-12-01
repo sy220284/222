@@ -165,6 +165,9 @@ class Workspace:
             if name=="members":return marketdata.members(a["board"],a.get("kind","industry"))
             if name=="market-session":return marketdata.market_session(date.fromisoformat(a["as_of"]))
             if name=="market-cycle":return marketdata.cycle(a["sessions"])
+            if name=="chip-model":
+                from .chip_model import baostock_chip
+                return baostock_chip(a["ticker"],date.fromisoformat(a["start"]),date.fromisoformat(a["as_of"]),a.get("bins",50),a.get("include_history",False))
             if name in ("flows","chip","dragon-tiger","announcements","news","fundamentals"):
                 t=a["ticker"];d=date.fromisoformat(a["as_of"])
                 if name=="fundamentals":

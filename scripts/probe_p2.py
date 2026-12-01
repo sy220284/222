@@ -15,3 +15,9 @@ assert v["raw_vwap20"]["status"]=="available"
 assert abs(v["raw_vwap20"]["value"]-sum(b.amount for b in s.bars[-20:])/sum(b.volume for b in s.bars[-20:]))<1e-8
 assert v["factors"]["adx_14"] is not None
 print(json.dumps(v,ensure_ascii=False,allow_nan=False))
+
+from alphastock.chip_model import baostock_chip
+chip=baostock_chip("600519.SH",date(2024,1,2),date(2024,1,31),include_history=True)
+assert len(chip["input_rows"])==22 and chip["distribution"]["status"]=="available"
+assert abs(sum(x["ratio"] for x in chip["distribution"]["items"])-1)<.0001
+print(json.dumps({"chip":{"coverage":chip["coverage"],"history_count":len(chip["history"]),"profit_ratio":chip["distribution"]["profit_ratio"],"avg_cost":chip["distribution"]["avg_cost"]}},ensure_ascii=False))

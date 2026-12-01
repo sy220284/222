@@ -19,6 +19,7 @@ TOOLS=[
 ]
 
 WORKSPACE_TOOLS=[
+ {"name":"chip-model","description":"真实换手与成交量筹码估算","inputSchema":_schema({"ticker":S,"start":S,"as_of":S,"bins":I},["ticker","start","as_of"])},
  {"name":"wave-validation","description":"历史确认时点波浪目标核验","inputSchema":_schema({"ticker":S,"as_of":S,"start":S,"horizon":I,"threshold":{"type":"number"}},["ticker"])},
  {"name":"portfolio-backtest","description":"基于已有行情的组合模拟","inputSchema":_schema({"as_of":S,"targets":{"type":"object"},"parameters":{"type":"object"},"actions":{"type":"object"}},["targets"])},
  {"name":"model-predict","description":"既有模型档案研究预测","inputSchema":_schema({"ticker":S,"as_of":S,"model_id":S},["ticker","model_id"])},

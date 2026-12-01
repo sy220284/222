@@ -4,6 +4,9 @@ on:
     branches: [integration/alphastock-core]
     paths:
       - 'alphastock/technical.py'
+      - 'alphastock/go_stock.py'
+      - 'alphastock/chip_model.py'
+      - 'alphastock/vendor/go_stock_reference.mjs'
       - 'alphastock/vendor/dsa_quant_factors.py'
       - 'tests/test_p2_technical.py'
       - 'scripts/probe_p2.py'

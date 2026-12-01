@@ -53,13 +53,17 @@
     {
       "repo": "ArvinLovegood/go-stock",
       "license": "GPL-3.0 per plan",
-      "mode": "independent_method",
-      "runtime": null,
-      "review_sha": null,
-      "local": "alphastock/analysis.py",
-      "vendored_files": [],
+      "mode": "vendored_source",
+      "runtime": "bafd0f6f7dcffbcd5b5f677c165b9b01e41cd4b8",
+      "review_sha": "bafd0f6f7dcffbcd5b5f677c165b9b01e41cd4b8",
+      "local": "alphastock/go_stock.py; alphastock/chip_model.py; alphastock/technical.py",
+      "vendored_files": [
+        "alphastock/go_stock.py",
+        "alphastock/vendor/go_stock_reference.mjs"
+      ],
       "redistribution": "blocked_pending_review",
-      "note": "独立实现同类功能，未批准复制源码；完整功能对照仍待对应阶段"
+      "note": "直接移植K线形态和换手筹码算法（Python移植及原始JS对照）；历史筹码按前缀重建价格档，杜绝全区间分档前视",
+      "license_file": "alphastock/vendor/LICENSE.go_stock"
     },
     {
       "repo": "qusong0627/QuantMind",
