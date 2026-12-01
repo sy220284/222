@@ -230,10 +230,10 @@
       "mode": "external_unverified",
       "runtime": null,
       "review_sha": "464916bdf91afaaecb5a504aee1b2a66bc444653",
-      "local": "alphastock/model_runtime.py",
+      "local": "alphastock/model_runtime.py; alphastock/fingpt_native.py",
       "vendored_files": [],
       "redistribution": "blocked_pending_review",
-      "note": "原生接入/权重未验收；仅受控研究接口，禁止打包分发"
+      "note": "FinGPT官方Falcon-7B多任务LoRA固定版本，原始权重摘要核验、安全张量转换、PEFT原生加载及情绪输出；真实专项尚待结果，中文标注验收另计。"
     },
     {
       "repo": "AI4Finance-Foundation/FinRL",
@@ -480,6 +480,50 @@
       "license": "BSD-3-Clause",
       "source": "https://github.com/numpy/numpy",
       "tested": "2.4.6",
+      "redistribution": "blocked_pending_review"
+    },
+    {
+      "name": "peft",
+      "spec": "peft>=0.17,<1",
+      "groups": [
+        "nlp"
+      ],
+      "license": "Apache-2.0",
+      "source": "https://github.com/huggingface/peft",
+      "tested": null,
+      "redistribution": "blocked_pending_review"
+    },
+    {
+      "name": "accelerate",
+      "spec": "accelerate>=1.8,<2",
+      "groups": [
+        "nlp"
+      ],
+      "license": "Apache-2.0",
+      "source": "https://github.com/huggingface/accelerate",
+      "tested": null,
+      "redistribution": "blocked_pending_review"
+    },
+    {
+      "name": "bitsandbytes",
+      "spec": "bitsandbytes>=0.48,<1",
+      "groups": [
+        "nlp"
+      ],
+      "license": "MIT",
+      "source": "https://github.com/bitsandbytes-foundation/bitsandbytes",
+      "tested": null,
+      "redistribution": "blocked_pending_review"
+    },
+    {
+      "name": "huggingface-hub",
+      "spec": "huggingface-hub>=0.34,<1",
+      "groups": [
+        "nlp"
+      ],
+      "license": "Apache-2.0",
+      "source": "https://github.com/huggingface/huggingface_hub",
+      "tested": null,
       "redistribution": "blocked_pending_review"
     }
   ],

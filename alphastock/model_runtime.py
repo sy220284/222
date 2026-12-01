@@ -35,9 +35,12 @@ def fingpt_local(texts,model_dir,tokenizer_dir=None,max_tokens=128):
     """For licensed, locally merged Chinese FinGPT or other reviewed causal-LM weights.
     Never downloads gated weights or executes remote modeling code.
     """
+    root=Path(model_dir).resolve()
+    if (root/"native_fingpt.json").is_file():
+        from .fingpt_native import NativeFinGPT
+        return NativeFinGPT(root).sentiment(texts,max_tokens=min(max_tokens,128))
     import torch
     from transformers import AutoTokenizer,AutoModelForCausalLM
-    root=Path(model_dir).resolve()
     if not root.is_dir() or not list(root.glob("*.safetensors")):
         raise ValueError("需要本地已授权的合并 safetensors 模型")
     if not 1<=len(texts)<=32 or not 1<=max_tokens<=512: raise ValueError("输入数量或生成长度超限")
