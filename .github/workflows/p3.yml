@@ -1,0 +1,20 @@
+name: P3真实波浪股性共振与历史目标验收
+on:
+  push:
+    branches: ["integration/**"]
+    paths: ["alphastock/wave*.py","alphastock/multiscale.py","alphastock/stock_profile.py","alphastock/analysis.py","alphastock/benchmarks.py","alphastock/go_stock.py","alphastock/vendor/go_stock_reference.mjs","tests/test_p3_wave.py","scripts/probe_p3.py",".github/workflows/p3.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  wave:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install -e '.[data]'
+      - run: python -m unittest discover -s tests -p test_p3_wave.py -v
+      - run: python scripts/probe_p3.py

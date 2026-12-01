@@ -22,7 +22,7 @@ def _pair(s,b,n):
     x,y=zip(*rows);sx,sy=pstdev(x),pstdev(y);mx,my=mean(x),mean(y)
     from math import prod
     return {"samples":len(rows),"correlation":mean((v-mx)*(w-my) for v,w in rows)/(sx*sy) if sx and sy else None,
-            "up_beta":beta([r for r in rows if r[1]>0]),"down_beta":beta([r for r in rows if r[1]<0]),
+            "beta":beta(rows),"up_beta":beta([r for r in rows if r[1]>0]),"down_beta":beta([r for r in rows if r[1]<0]),
             "same_direction_fraction":mean((v>0 and w>0) or (v<0 and w<0) or (v==w==0) for v,w in rows),
             "relative_return":prod(1+v for v in x)/prod(1+w for w in y)-1,"end":str(days[-1])}
 

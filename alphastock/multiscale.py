@@ -28,9 +28,10 @@ def structure(s,threshold,pivots=None):
         path=[b for b in s.bars if str(b.day)>pivot]
         breach=next((str(b.day) for b in path if invalid is not None and (b.close<=invalid if side=="below" else b.close>=invalid)),None)
         reference=s.bars[-1].close
-        direction="up" if target[0]>reference else "down" if target[1]<reference else "inside"
+        anchor=points[-1]["price"]
+        direction="up" if target[0]>anchor else "down" if target[1]<anchor else "inside"
         reached=any(target[0]<=b.close<=target[1] for b in path)
-        crossed=any((b.close<target[0] if targets[0]<sign*points[-1]["price"] else b.close>target[1]) if sign==1 else (b.close>target[1] if targets[0]<sign*points[-1]["price"] else b.close<target[0]) for b in path)
+        crossed=any(b.close>target[1] if direction=="up" else b.close<target[0] if direction=="down" else True for b in path)
         # A target already crossed since the anchor is historical, not a fresh forecast.
         status="invalidated" if breach else "already_reached_or_crossed" if reached or crossed or direction=="inside" else "projected" if target[0]>0 else "invalid_geometry"
         out.append({"pattern":pattern,"completed_pivots":len(points)-1,"next_wave":next_wave,

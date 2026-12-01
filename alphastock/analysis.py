@@ -1,6 +1,6 @@
 """Original deterministic indicators, causal swing confirmation and relative strength."""
 from statistics import mean, pstdev
-from math import sqrt
+from math import sqrt,prod
 from .domain import Series
 
 def sma(x,n):
@@ -122,14 +122,15 @@ def relative(s,benchmark,n=60):
     if n<2 or (s.basis!=benchmark.basis and benchmark.asset_type!="index") or s.as_of!=benchmark.as_of:
         raise ValueError("共振分析需同截止日、同口径，至少两个收益样本")
     a={b.day:b.close for b in s.bars};b={v.day:v.close for v in benchmark.bars}
-    days=sorted(a.keys()&b.keys())[-n-1:]
-    if len(days)<n+1: return {"samples":max(0,len(days)-1),"correlation":None,"beta":None,"relative_return":None}
-    x=[a[t]/a[p]-1 for p,t in zip(days,days[1:])]
-    y=[b[t]/b[p]-1 for p,t in zip(days,days[1:])]
+    pa=dict(zip(list(a)[1:],a));pb=dict(zip(list(b)[1:],b))
+    days=[d for d in sorted(a.keys()&b.keys()) if d in pa and pa[d]==pb.get(d)][-n:]
+    if len(days)<n: return {"samples":len(days),"correlation":None,"beta":None,"relative_return":None}
+    x=[a[t]/a[pa[t]]-1 for t in days]
+    y=[b[t]/b[pb[t]]-1 for t in days]
     mx,my=mean(x),mean(y)
     cov=mean((u-mx)*(v-my) for u,v in zip(x,y));sx=pstdev(x);sy=pstdev(y)
     return {"samples":n,"benchmark":benchmark.ticker,"benchmark_basis":benchmark.basis,"benchmark_type":benchmark.asset_type,"correlation":cov/(sx*sy) if sx and sy else None,"beta":cov/sy**2 if sy else None,
-            "relative_return":a[days[-1]]/a[days[0]]-b[days[-1]]/b[days[0]]}
+            "relative_return":prod(1+v for v in x)-prod(1+v for v in y)}
 
 def report(s,benchmark=None):
     return {"symbol":s.ticker,"as_of":s.as_of.isoformat(),"last_bar":s.bars[-1].day.isoformat(),
