@@ -2,6 +2,7 @@
 import hashlib
 from datetime import datetime,timezone
 from . import evidence
+from .provenance import runtime_identity
 
 def init(db):
     db.executescript("""CREATE TABLE IF NOT EXISTS research_run(id INTEGER PRIMARY KEY,action TEXT NOT NULL,started_at TEXT NOT NULL,finished_at TEXT NOT NULL,status TEXT NOT NULL,request_digest TEXT NOT NULL REFERENCES evidence(digest),result_digest TEXT REFERENCES evidence(digest),error_type TEXT);
@@ -25,7 +26,7 @@ def safe_args(value):
 
 def begin(db,action,args):
     active=[{"symbol":t,"basis":b,"digest":d} for t,b,d in db.execute("SELECT ticker,basis,digest FROM active_series ORDER BY ticker,basis")]
-    return evidence.store(db,"run_request",{"action":action,"arguments":safe_args(args),"input_series":active})
+    return evidence.store(db,"run_request",{"action":action,"arguments":safe_args(args),"input_series":active,"runtime":runtime_identity()})
 
 def finish(db,action,started,request,result=None,error=None):
     digest=None if error is not None else evidence.store(db,action,result)

@@ -8,8 +8,11 @@ from .domain import Series,Bar
 from .data import csv_text,CNEquity,baostock_series
 from . import evidence,evaluation,providers,marketdata,journal
 from .service import Workbench
+from .provenance import CONTRACT_VERSION
 
 def restore(payload):
+    if "contract_version" in payload and (payload["contract_version"]!=CONTRACT_VERSION or payload.get("frequency")!="day" or payload.get("timezone")!="Asia/Shanghai" or payload.get("volume_unit")!="share" or payload.get("amount_unit")!="CNY"):
+        raise ValueError("历史行情契约或单位不兼容")
     return Series(payload["ticker"],payload["basis"],date.fromisoformat(payload["as_of"]),payload["source"],
                   tuple(Bar(**{**r,"day":date.fromisoformat(r["day"])}) for r in payload["bars"]),payload["dataset_version"],tuple(date.fromisoformat(d) for d in payload.get("missing_suspended_sessions",[])),payload.get("asset_type","stock"))
 
@@ -26,7 +29,11 @@ class Workspace:
     def save(self,series):
         with self.lock,closing(evidence.connect(self.path)) as db:
             entries=[]
+            keys=set()
             for s in series:
+                key=(s.ticker,s.basis)
+                if key in keys:raise ValueError("同批次证券及复权口径重复")
+                keys.add(key)
                 digest=evidence.store(db,"series",evidence.series_payload(s));entries.append((s.ticker,s.basis,digest))
             with db: db.executemany("INSERT INTO active_series VALUES(?,?,?) ON CONFLICT(ticker,basis) DO UPDATE SET digest=excluded.digest",entries)
         return self.catalog()
@@ -34,7 +41,7 @@ class Workspace:
         with closing(evidence.connect(self.path)) as db:
             return {(t,b):restore(evidence.load(db,d)["value"]) for t,b,d in db.execute("SELECT ticker,basis,digest FROM active_series ORDER BY ticker,basis")}
     def catalog(self):
-        return [{"symbol":t,"basis":b,"as_of":s.as_of.isoformat(),"last_bar":s.bars[-1].day.isoformat(),"source":s.source,"bars":len(s.bars),"missing_suspended_sessions":len(s.missing_suspended_sessions),"asset_type":s.asset_type} for (t,b),s in self.datasets().items()]
+        return [{"symbol":t,"basis":b,"as_of":s.as_of.isoformat(),"last_bar":s.bars[-1].day.isoformat(),"source":s.source,"dataset_version":s.dataset_version,"bars":len(s.bars),"missing_suspended_sessions":len(s.missing_suspended_sessions),"asset_type":s.asset_type,"frequency":"day","volume_unit":"share","amount_unit":"CNY","coverage_status":"gap_or_stale" if s.missing_suspended_sessions or s.bars[-1].day!=s.as_of else "observed_to_cutoff","version_status":"unknown" if s.dataset_version=="unknown" else "identified"} for (t,b),s in self.datasets().items()]
     def workbench(self,basis="hfq"):
         if basis not in ("hfq","qfq","raw"):raise ValueError("复权口径无效")
         ds=self.datasets()
@@ -51,6 +58,7 @@ class Workspace:
                 started=journal.now();request=journal.begin(db,name,args)
                 try:
                     result=self._dispatch(name,args)
+                    evidence.canonical(result)
                 except Exception as exc:
                     journal.finish(db,name,started,request,error=exc)
                     raise

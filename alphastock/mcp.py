@@ -1,6 +1,7 @@
 """Read-only STDIO MCP server. Configure files at startup, not in tool arguments."""
 import json,sys
 from . import __version__
+from .provenance import loads
 
 def _schema(properties,required=()):
     return {"type":"object","properties":properties,"required":list(required),"additionalProperties":False}
@@ -26,11 +27,14 @@ WORKSPACE_TOOLS=[
  {"name":"run-detail","description":"读取指定研究记录","inputSchema":_schema({"id":I},["id"])}
 ]
 def dispatch(workbench,req):
+    if not isinstance(req,dict) or not isinstance(req.get("method"),str):
+        return {"jsonrpc":"2.0","id":req.get("id") if isinstance(req,dict) else None,"error":{"code":-32600,"message":"Invalid Request"}}
     if "id" not in req: return None
     response={"jsonrpc":"2.0","id":req["id"]}
     method=req.get("method");params=req.get("params",{})
     available=TOOLS+WORKSPACE_TOOLS if hasattr(workbench,"workbench") else TOOLS
     try:
+        if not isinstance(params,dict):raise ValueError("参数必须为对象")
         if method=="initialize":
             result={"protocolVersion":"2024-11-05","capabilities":{"tools":{}},"serverInfo":{"name":"alphastock-222","version":__version__}}
         elif method=="ping": result={}
@@ -41,6 +45,9 @@ def dispatch(workbench,req):
                 schema=next((t["inputSchema"] for t in available if t["name"]==name),None)
                 if schema is None or not isinstance(args,dict) or not set(args)<=set(schema["properties"]) or not set(schema["required"])<=set(args):
                     raise ValueError("未知工具或参数不符合白名单")
+                for k,v in args.items():
+                    typ=schema["properties"][k]["type"]
+                    if not ((typ=="integer" and type(v) is int) or (typ=="number" and type(v) in (int,float)) or (typ=="string" and isinstance(v,str)) or (typ=="object" and isinstance(v,dict))):raise ValueError("参数类型错误："+k)
                 payload=workbench.dispatch(name,args)
                 result={"content":[{"type":"text","text":json.dumps(payload,ensure_ascii=False,allow_nan=False)}],"isError":False}
             except (TypeError,ValueError,KeyError,ArithmeticError,RuntimeError,ImportError,OSError) as e:
@@ -52,7 +59,7 @@ def dispatch(workbench,req):
 
 def serve(workbench):
     for line in sys.stdin:
-        try: req=json.loads(line)
+        try: req=loads(line)
         except ValueError:
             print(json.dumps({"jsonrpc":"2.0","id":None,"error":{"code":-32700,"message":"Parse error"}}),flush=True);continue
         response=dispatch(workbench,req)

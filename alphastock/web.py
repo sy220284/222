@@ -6,6 +6,7 @@ from urllib.parse import urlsplit,parse_qs
 import json,secrets,hmac
 from urllib.error import URLError
 from importlib.resources import files
+from .provenance import loads
 
 def make_handler(workbench):
     token=secrets.token_urlsafe(32)
@@ -26,7 +27,9 @@ def make_handler(workbench):
                 size=int(self.headers.get("Content-Length","0"))
                 if not 0<size<=32_000_000:raise ValueError("请求长度无效")
                 if self.headers.get("Content-Type","").split(";")[0]!="application/json":raise ValueError("需要 JSON")
-                p=json.loads(self.rfile.read(size));result=workbench.dispatch(p["action"],p.get("args",{}))
+                p=loads(self.rfile.read(size))
+                if not isinstance(p,dict) or set(p)-{"action","args"} or not isinstance(p.get("action"),str) or not isinstance(p.get("args",{}),dict):raise ValueError("请求操作或参数无效")
+                result=workbench.dispatch(p["action"],p.get("args",{}))
                 self.json(200,result)
             except (ValueError,KeyError,TypeError,ArithmeticError,ImportError,RuntimeError,OSError) as e:self.json(400,{"error":str(e)[:500]})
         def do_GET(self):
@@ -52,7 +55,7 @@ def make_handler(workbench):
                 elif u.path=="/api/walkforward": result=workbench.walkforward(q["ticker"][0],q.get("as_of",[None])[0],int(q.get("train",[120])[0]),int(q.get("test",[30])[0]))
                 else: self.json(404,{"error":"未知路径"});return
                 self.json(200,result)
-            except (ValueError,KeyError,TypeError,ArithmeticError) as e: self.json(400,{"error":str(e)})
+            except (ValueError,KeyError,TypeError,ArithmeticError,ImportError,RuntimeError,OSError) as e: self.json(400,{"error":str(e)[:500]})
     return Handler
 
 def serve(workbench,port=8765):

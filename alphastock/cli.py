@@ -3,10 +3,11 @@ from datetime import date
 from .data import csv_series,csv_universe,CNEquity,baostock_series
 from .service import Workbench
 from .integrations import alphasift_screen
+from .provenance import loads,load,runtime_identity
 
 def main():
     p=argparse.ArgumentParser(prog="alphastock")
-    p.add_argument("action",choices=["analyze","backtest","screen","walkforward","portfolio","web","mcp","alphasift","forecast","record","evaluate","predictions","market","fundamentals","vibe","vibe-config","quotes","flows","sectors","train","snapshot","kronos","fingpt","research","minute-replay","factor-research","chip","dragon-tiger","announcements","news","concepts","members","breadth","market-session","workspace-action"])
+    p.add_argument("action",choices=["analyze","backtest","screen","walkforward","portfolio","web","mcp","alphasift","forecast","record","evaluate","predictions","market","fundamentals","vibe","vibe-config","quotes","flows","sectors","train","snapshot","kronos","fingpt","research","minute-replay","factor-research","chip","dragon-tiger","announcements","news","concepts","members","breadth","market-session","workspace-action","runtime-info"])
     p.add_argument("--symbol");p.add_argument("--as-of",type=date.fromisoformat)
     p.add_argument("--basis",choices=["raw","qfq","hfq"])
     src=p.add_mutually_exclusive_group();src.add_argument("--csv");src.add_argument("--cne-url");src.add_argument("--baostock",action="store_true");src.add_argument("--akshare",action="store_true")
@@ -23,6 +24,10 @@ def main():
     p.add_argument("--replay-json");p.add_argument("--expressions")
     p.add_argument("--board");p.add_argument("--board-kind",choices=["industry","concept"],default="industry")
     a=p.parse_args()
+    if a.action=="runtime-info":
+        print(json.dumps(runtime_identity(),ensure_ascii=False,indent=2));return
+    if a.csv and (not a.basis or not a.as_of):p.error("CSV 需要 --basis 和 --as-of")
+    if a.raw_csv and not a.as_of:p.error("原始行情 CSV 需要 --as-of")
     if a.action in ("web","workspace-action") or (a.action=="mcp" and a.workspace):
         from .workspace import Workspace
         from .web import serve
@@ -34,7 +39,7 @@ def main():
             from .mcp import serve as serve_mcp
             serve_mcp(w);return
         if not a.tool:p.error("workspace-action 需要 --tool 操作名")
-        print(json.dumps(w.dispatch(a.tool,json.loads(a.arguments)),ensure_ascii=False,indent=2,allow_nan=False));return
+        print(json.dumps(w.dispatch(a.tool,loads(a.arguments)),ensure_ascii=False,indent=2,allow_nan=False));return
     if a.action in ("chip","dragon-tiger","announcements","news","concepts","members","breadth","market-session"):
         from . import marketdata as md
         if a.action=="concepts": result=md.concepts()
@@ -51,11 +56,11 @@ def main():
     elif a.action=="minute-replay":
         from .minute import from_json
         if not a.replay_json: p.error("需要 --replay-json")
-        with open(a.replay_json,encoding="utf-8") as f: result=from_json(json.load(f))
+        with open(a.replay_json,encoding="utf-8") as f: result=from_json(load(f))
     elif a.action=="fingpt":
         from .model_runtime import fingpt_local
         if not(a.model_dir and a.texts): p.error("需要本地已授权模型与JSON文本文件")
-        with open(a.texts,encoding="utf-8") as f: result=fingpt_local(json.load(f),a.model_dir)
+        with open(a.texts,encoding="utf-8") as f: result=fingpt_local(load(f),a.model_dir)
     elif a.action in ("quotes","flows","sectors"):
         from .providers import quotes,flows,sector_snapshot
         if a.action=="quotes": result=quotes()
@@ -66,7 +71,7 @@ def main():
     elif a.action=="vibe":
         from .vibe import query
         if not a.tool: p.error("需要 --tool")
-        result=query(a.tool,json.loads(a.arguments))
+        result=query(a.tool,loads(a.arguments))
     elif a.action=="vibe-config":
         from .vibe import agent_config
         if not(a.csv and a.basis and a.as_of): p.error("需要 CSV、口径、截止日期")
@@ -80,7 +85,7 @@ def main():
     elif a.action=="market":
         from .market import Pool,sentiment
         if not a.market_json: p.error("需要 --market-json")
-        with open(a.market_json,encoding="utf-8") as f: obj=json.load(f)
+        with open(a.market_json,encoding="utf-8") as f: obj=load(f)
         def parse(x): return Pool(date.fromisoformat(x["day"]),x["boards"],frozenset(x["broken"]),x["complete"],x["source"])
         result=sentiment(parse(obj["previous"]),parse(obj["current"]),obj["returns"])
     elif a.action=="fundamentals":
@@ -111,7 +116,7 @@ def main():
         if a.action=="factor-research":
             from .factors import experiment
             if not(a.expressions and a.train_end and a.test_end): p.error("需要表达式JSON、训练和测试日期")
-            with open(a.expressions,encoding="utf-8") as f: expr=json.load(f)
+            with open(a.expressions,encoding="utf-8") as f: expr=load(f)
             result=experiment(list(adjusted.values()),expr,a.horizon,a.train_end,a.test_end)
         elif a.action=="train":
             from .learning import train,predict
@@ -131,7 +136,7 @@ def main():
         elif a.action=="screen": result=w.screen(limit=a.limit)
         elif a.action=="portfolio":
             if not a.weights: p.error("需要 --weights JSON对象")
-            result=w.portfolio(json.loads(a.weights),benchmark=a.benchmark)
+            result=w.portfolio(loads(a.weights),benchmark=a.benchmark)
         else:
             if not a.symbol: p.error("需要 --symbol")
             if a.action=="analyze": result=w.analyze(a.symbol,benchmark=a.benchmark,sector=a.sector)
@@ -141,7 +146,7 @@ def main():
             elif a.action=="kronos":
                 from .model_runtime import kronos
                 if not(a.kronos_checkout and a.future_sessions): p.error("需要已审查的Kronos源码目录和真实交易日历JSON")
-                with open(a.future_sessions,encoding="utf-8") as f: days=[date.fromisoformat(d) for d in json.load(f)]
+                with open(a.future_sessions,encoding="utf-8") as f: days=[date.fromisoformat(d) for d in load(f)]
                 result=kronos(w._get(a.symbol),days,a.kronos_checkout,a.paths)
             elif a.action=="research":
                 from .research import build,synthesize

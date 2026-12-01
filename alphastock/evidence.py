@@ -2,6 +2,7 @@
 import hashlib,json,sqlite3
 from datetime import datetime,timezone
 from dataclasses import asdict
+from .provenance import CONTRACT_VERSION,loads
 
 def canonical(value):
     return json.dumps(value,sort_keys=True,separators=(",",":"),ensure_ascii=False,allow_nan=False)
@@ -10,7 +11,7 @@ def series_payload(series):
     rows=[]
     for b in series.bars:
         r=asdict(b);r["day"]=b.day.isoformat();rows.append(r)
-    return {"ticker":series.ticker,"basis":series.basis,"as_of":series.as_of.isoformat(),"source":series.source,
+    return {"contract_version":CONTRACT_VERSION,"frequency":"day","timezone":"Asia/Shanghai","volume_unit":"share","amount_unit":"CNY","ticker":series.ticker,"basis":series.basis,"as_of":series.as_of.isoformat(),"source":series.source,
             "dataset_version":series.dataset_version,"asset_type":series.asset_type,"missing_suspended_sessions":[d.isoformat() for d in series.missing_suspended_sessions],"bars":rows}
 
 def connect(path):
@@ -24,11 +25,13 @@ def connect(path):
 def store(db,kind,value):
     body=canonical({"kind":kind,"value":value})
     digest=hashlib.sha256(body.encode()).hexdigest()
-    with db: db.execute("INSERT OR IGNORE INTO evidence VALUES(?,?,?,?)",(digest,kind,datetime.now(timezone.utc).isoformat(),body))
+    with db:
+        db.execute("INSERT INTO evidence VALUES(?,?,?,?) ON CONFLICT(digest) DO NOTHING",(digest,kind,datetime.now(timezone.utc).isoformat(),body))
+        if db.execute("SELECT kind,body FROM evidence WHERE digest=?",(digest,)).fetchone()!=(kind,body):raise ValueError("证据哈希与存储内容冲突")
     return digest
 
 def load(db,digest):
     row=db.execute("SELECT body FROM evidence WHERE digest=?",(digest,)).fetchone()
     if row is None: raise KeyError("证据不存在")
     if hashlib.sha256(row[0].encode()).hexdigest()!=digest: raise ValueError("证据完整性校验失败")
-    return json.loads(row[0])
+    return loads(row[0])

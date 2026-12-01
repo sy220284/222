@@ -30,15 +30,8 @@ def make_bar(row):
                limit_up=band.upper if band else _optional_number(row.get("limit_up")),limit_down=band.lower if band else _optional_number(row.get("limit_down")),amount=_optional_number(row.get("amount")),
                unlimited=band.unlimited if band else (_optional_bool(row.get("unlimited")) is True),opening_volume=_optional_number(row.get("opening_volume")))
 
-def csv_series(path, ticker, basis, as_of):
-    ticker = symbol(ticker)
-    with Path(path).open(encoding="utf-8-sig", newline="") as f:
-        reader=csv.DictReader(f)
-        required={"symbol","trade_date","open","high","low","close","volume"}
-        if not required.issubset(reader.fieldnames or []):
-            raise ValueError("CSV 缺少必需列: "+str(sorted(required-set(reader.fieldnames or []))))
-        rows=[make_bar(r) for r in reader if r["symbol"].upper()==ticker and date.fromisoformat(r["trade_date"])<=as_of]
-    return Series(ticker,basis,as_of,"csv:"+str(path),tuple(sorted(rows,key=lambda b:b.day)))
+def csv_series(path,ticker,basis,as_of):
+    return csv_universe(path,basis,as_of)[symbol(ticker)]
 
 class CNEquity:
     """Read-only documented HTTP MCP; local by default, HTTPS for remote."""
@@ -163,11 +156,14 @@ def csv_universe(path,basis,as_of):
 
 def csv_text(content,basis,as_of,source="csv:upload"):
     if basis not in ("raw","hfq","qfq"): raise ValueError("复权口径无效")
-    reader=csv.DictReader(io.StringIO(content.lstrip("\ufeff")))
+    reader=csv.DictReader(io.StringIO(content.lstrip("\ufeff")),strict=True)
+    headers=reader.fieldnames or []
+    if len(headers)!=len(set(headers)):raise ValueError("CSV 列名重复")
     required={"symbol","trade_date","open","high","low","close","volume"}
     if not required.issubset(reader.fieldnames or []): raise ValueError("CSV 缺少行情列")
     groups={}
     for r in reader:
+        if None in r or any(v is None for v in r.values()):raise ValueError("CSV 第"+str(reader.line_num)+"行列数不匹配")
         if date.fromisoformat(r["trade_date"])<=as_of:
             ticker=symbol(r["symbol"])
             groups.setdefault(ticker,[]).append(make_bar(r))
