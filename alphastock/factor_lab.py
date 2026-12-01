@@ -18,13 +18,16 @@ def expressions():
     return out
 
 def research(universe,train_end,selection_end,test_end,horizon=5,budget=40,snapshots=None,coverage_min=.9,top_k=5):
-    if not train_end<selection_end<test_end or not 1<=horizon<=60 or not 1<=budget<=40 or not 0<coverage_min<=1 or not 1<=top_k<=20:
+    # test_end=None is a pre-test discovery operation, with no access to later labels.
+    cutoff=selection_end if test_end is None else test_end
+    nsegments=2 if test_end is None else 3
+    if not train_end<selection_end or (test_end is not None and not selection_end<test_end) or not 1<=horizon<=60 or not 1<=budget<=40 or not 0<coverage_min<=1 or not 1<=top_k<=20:
         raise ValueError("因子研究预算或日期参数无效")
-    if len(universe)<3 or len({s.ticker for s in universe})!=len(universe) or any(s.basis!="hfq" or s.asset_type!="stock" or s.as_of<test_end for s in universe):
+    if len(universe)<3 or len({s.ticker for s in universe})!=len(universe) or any(s.basis!="hfq" or s.asset_type!="stock" or s.as_of<cutoff for s in universe):
         raise ValueError("至少三只证券、后复权与完整研究截止日")
     names={s.ticker for s in universe};members=membership_map(snapshots) if snapshots is not None else None
     # Only evaluate explicitly supplied snapshot dates in historical-pool mode.
-    dates={b.day for s in universe for b in s.bars if b.day<=test_end}
+    dates={b.day for s in universe for b in s.bars if b.day<=cutoff}
     if members is not None:dates&=set(members)
     results=[];eligible={}
     for s in universe:
@@ -33,17 +36,17 @@ def research(universe,train_end,selection_end,test_end,horizon=5,budget=40,snaps
             if b.day not in dates or i<120:continue
             if members is not None and s.ticker not in members[b.day]:continue
             end=x[i+horizon].day
-            if any(b.day<gap<=end for gap in s.missing_suspended_sessions):continue
-            group=0 if end<=train_end else 1 if train_end<b.day and end<=selection_end else 2 if selection_end<b.day and end<=test_end else None
+            if b.suspended is True or b.volume<=0 or any(x[i-120].day<=gap<=end for gap in s.missing_suspended_sessions):continue
+            group=0 if end<=train_end else 1 if train_end<b.day and end<=selection_end else 2 if test_end is not None and selection_end<b.day and end<=test_end else None
             if group is not None:eligible[s.ticker,i]=(group,b.day,x[i+horizon].close/b.close-1)
-    counts={k:defaultdict(int) for k in range(3)}
+    counts={k:defaultdict(int) for k in range(nsegments)}
     for group,d,_ in eligible.values():counts[group][d]+=1
     # An unavailable stock is not treated as a zero or removed from denominator.
-    days=[{d for d,n in counts[k].items() if n>=3 and n/(len(members[d]) if members is not None else len(names))>=coverage_min} for k in range(3)]
-    if min(map(len,days))<10:raise ValueError("独立训练、选型、测试均需至少10个覆盖率达标的截面")
+    days=[{d for d,n in counts[k].items() if n>=3 and n/(len(members[d]) if members is not None else len(names))>=coverage_min} for k in range(nsegments)]
+    if min(map(len,days))<10:raise ValueError("每个独立研究段均需至少10个覆盖率达标的截面")
     cache={};panels={}
     for expr in expressions()[:budget]:
-        rows=[[],[],[]];values=[[],[],[]]
+        rows=[[] for _ in range(nsegments)];values=[[] for _ in range(nsegments)]
         for s in universe:
             vector=compute(s,expr)
             for i,v in enumerate(vector):
@@ -53,7 +56,7 @@ def research(universe,train_end,selection_end,test_end,horizon=5,budget=40,snaps
                 rows[group].append({"day":d,"symbol":s.ticker,"y":y});values[group].append(v)
         # Factor-specific missing values must not shrink the cross-section below
         # the requested membership coverage, even if other factors are complete.
-        for group in range(3):
+        for group in range(nsegments):
             present=defaultdict(int)
             for row in rows[group]:present[row["day"]]+=1
             valid={d for d,n in present.items() if n>=3 and n/(len(members[d]) if members is not None else len(names))>=coverage_min}
@@ -65,7 +68,7 @@ def research(universe,train_end,selection_end,test_end,horizon=5,budget=40,snaps
         v=rank_ic(rows[1],[sign*x for x in values[1]])
         if v["mean"] is None or v["dates"]<10:continue
         results.append({"expression":expr,"sign":sign,"train_rank_ic":abs(a["mean"]),"selection_rank_ic":v["mean"],"train_dates":a["dates"],"selection_dates":v["dates"]})
-        cache[expr]=(rows[2],values[2])
+        if test_end is not None:cache[expr]=(rows[2],values[2])
         if members is not None:
             panels[expr]=[{"trade_date":str(r["day"]),"symbol":r["symbol"],"value":sign*x} for r,x in zip(rows[1],values[1],strict=True)]
     if not results:raise ValueError("没有有效因子候选")
@@ -77,10 +80,13 @@ def research(universe,train_end,selection_end,test_end,horizon=5,budget=40,snaps
         diversity={"status":"not_evaluated","reason":"static_research_universe"}
     final=[]
     for row in selected:
-        r,v=cache[row["expression"]];t=rank_ic(r,[row["sign"]*x for x in v])
-        final.append({**row,"test_rank_ic":t["mean"],"test_dates":t["dates"]})
+        if test_end is None:
+            final.append(row)
+        else:
+            r,v=cache[row["expression"]];t=rank_ic(r,[row["sign"]*x for x in v])
+            final.append({**row,"test_rank_ic":t["mean"],"test_dates":t["dates"]})
     return {"candidate_budget":budget,"candidates":results,"selected":final,"diversity":diversity,
             "coverage":{"mode":"dated_index_membership" if members is not None else "static_research_universe",
                         "min_fraction":coverage_min,"eligible_dates":[len(x) for x in days],"loaded_symbols":len(names)},
-            "split":{"train_end":str(train_end),"selection_end":str(selection_end),"test_end":str(test_end)},
+            "split":{"train_end":str(train_end),"selection_end":str(selection_end),"test_end":str(test_end) if test_end is not None else None},
             "warning":"选型只使用训练及选择段；静态池含幸存者偏差，截面RankIC不等于扣费后的收益，不自动部署因子"}

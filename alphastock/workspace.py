@@ -274,7 +274,7 @@ class Workspace:
                     snapshots=receipt["result"]["snapshots"]
                 bounds=tuple(date.fromisoformat(a[k]) for k in ("train_end","selection_end","calibration_end","test_end"))
                 universe=list(w.adjusted.values())
-                model,report=tournament(universe,a["horizon"],*bounds,snapshots=snapshots,coverage_min=a.get("coverage_min",.9))
+                model,report=tournament(universe,a["horizon"],*bounds,snapshots=snapshots,coverage_min=a.get("coverage_min",.9),factor_budget=a.get("factor_budget",0))
                 if a.get("calendar_run_id"):
                     if snapshots is None:raise ValueError("成本对照必须使用历史成分股记录")
                     with closing(evidence.connect(self.path)) as db:receipt=journal.detail(db,a["calendar_run_id"])
@@ -282,7 +282,7 @@ class Workspace:
                     from .p5_validation import cost_benchmark
                     from .backtest import CorporateAction
                     events={k:[CorporateAction(**{**e,"day":date.fromisoformat(e["day"])}) for e in v] for k,v in a.get("actions",{}).items()}
-                    report["cost_benchmark"]=cost_benchmark(model,universe,w.raw,snapshots,bounds[2],bounds[3],receipt["result"],coverage_min=a.get("coverage_min",.9),actions=events,**a.get("cost_parameters",{}))
+                    report["cost_benchmark"]=cost_benchmark(model,universe,w.raw,snapshots,bounds[2],bounds[3],receipt["result"],coverage_min=a.get("coverage_min",.9),actions=events,factor_specs=report["factor_specs"],**a.get("cost_parameters",{}))
                 report={**report,"admission":admission(report)}
                 result={"model_id":register(self.root,model,report),"evaluation":report}
             elif name=="train":

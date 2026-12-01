@@ -2,7 +2,7 @@
 from contextlib import closing
 from pathlib import Path
 from . import evidence
-from .learning import FEATURES,predict
+from .learning import feature_names,predict
 import json,hashlib
 
 def admission(report):
@@ -46,11 +46,14 @@ def load(root,ident):
         item=evidence.load(db,ident)
     if item["kind"]!="trained_model":raise ValueError("证据不是模型")
     obj=item["value"];a=obj["artifact"];report=obj["report"]
-    if tuple(report["features"])!=FEATURES:raise ValueError("因子定义不兼容")
+    names=feature_names(report.get("factor_specs",[]))
+    if tuple(report["features"])!=names:raise ValueError("因子定义不兼容")
+    if a["format"]=="ridge-numeric" and any(len(a[k])!=len(names) for k in ("mean","scale","coef")):raise ValueError("模型特征维数不一致")
     if a["format"]=="ridge-numeric":model=RidgeNumeric(a)
     elif a["format"]=="lightgbm-text":
         from lightgbm import Booster
         model=Booster(model_str=a["data"])
+        if model.num_feature()!=len(names):raise ValueError("模型特征维数不一致")
     else:raise ValueError("不支持的模型格式")
     return model,report
 

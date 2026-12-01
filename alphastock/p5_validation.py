@@ -12,7 +12,7 @@ from .portfolio_execution import rebalance
 def digest(value):
     return hashlib.sha256(canonical(value).encode()).hexdigest()
 
-def decision_rows(universe,members):
+def decision_rows(universe,members,factor_specs=()):
     """Only data available at decision time; never filter by future labels."""
     if not universe or len({s.ticker for s in universe})!=len(universe):
         raise ValueError("研究证券为空或重复")
@@ -20,25 +20,25 @@ def decision_rows(universe,members):
     for s in universe:
         if s.basis!="hfq" or s.asset_type!="stock":
             raise ValueError("历史模型使用后复权股票")
-        for i,d,x in features(s):
+        for i,d,x in features(s,factor_specs):
             if d not in members or s.ticker not in members[d]:
                 continue
             b=s.bars[i]
             if b.suspended is True or b.volume<=0:
                 continue
-            if any(s.bars[i-60].day<=gap<=d for gap in s.missing_suspended_sessions):
+            if any(s.bars[i-(120 if factor_specs else 60)].day<=gap<=d for gap in s.missing_suspended_sessions):
                 continue
             by[d].append({"symbol":s.ticker,"day":d,"x":x})
     return {d:sorted(rows,key=lambda r:r["symbol"]) for d,rows in by.items()}
 
-def dated_dataset(universe,horizon,snapshots,bounds,coverage_min=.9):
+def dated_dataset(universe,horizon,snapshots,bounds,coverage_min=.9,factor_specs=()):
     if len(bounds)!=4 or list(bounds)!=sorted(set(bounds)) or not 0<coverage_min<=1:
         raise ValueError("四期边界或覆盖门槛无效")
     members=membership_map(snapshots)
     if any(d>bounds[-1] for d in members):
         raise ValueError("成分快照超过检验截止日")
-    decisions=decision_rows(universe,members)
-    labels={(r["day"],r["symbol"]):r for r in dataset(universe,horizon)}
+    decisions=decision_rows(universe,members,factor_specs)
+    labels={(r["day"],r["symbol"]):r for r in dataset(universe,horizon,factor_specs)}
     segments=[[],[],[],[]]
     audit=[]
     for d,expected in sorted(members.items()):
@@ -69,7 +69,7 @@ def dated_dataset(universe,horizon,snapshots,bounds,coverage_min=.9):
 
 def cost_benchmark(model,universe,raw,snapshots,calibration_end,test_end,calendar,
                    *,coverage_min=.9,top_k=5,capital=1000000,commission=.0003,
-                   slippage=.001,participation=None,actions=None):
+                   slippage=.001,participation=None,actions=None,factor_specs=()):
     """Same close-time pool, next-open execution, same cost and rules."""
     if type(top_k) is not int or not 1<=top_k<=100 or not 0<coverage_min<=1:
         raise ValueError("组合规模或覆盖门槛无效")
@@ -82,7 +82,7 @@ def cost_benchmark(model,universe,raw,snapshots,calibration_end,test_end,calenda
     dates=sorted(d for d in members if calibration_end<d<=test_end)
     if len(dates)<2 or any(d not in sessions or d>=sessions[-1] for d in dates):
         raise ValueError("至少两个有效收盘决策日且各有下一交易日")
-    observed=decision_rows(universe,members)
+    observed=decision_rows(universe,members,factor_specs)
     target,baseline={},{}
     scores=[]
     for d in dates:

@@ -9,26 +9,50 @@ from .evidence import series_payload,canonical
 import hashlib
 
 FEATURES=("r5","r20","r60","vol20","dist_ma20","dist_ma60","rsi14","atr_ratio","volume_ratio20","drawdown20")
-def features(series):
+def feature_names(factor_specs=()):
+    if not isinstance(factor_specs,(tuple,list)) or len(factor_specs)>20:
+        raise ValueError("因子定义数量无效")
+    if not factor_specs:return FEATURES
+    from .factor_lab import expressions
+    allowed=set(expressions());seen=set();names=list(FEATURES)
+    for spec in factor_specs:
+        if not isinstance(spec,dict) or set(spec)!={"expression","sign"} or spec["expression"] not in allowed or type(spec["sign"]) is not int or spec["sign"] not in (-1,1) or spec["expression"] in seen:
+            raise ValueError("模型因子定义无效")
+        seen.add(spec["expression"])
+        names.append("dsl:"+str(spec["sign"])+":"+spec["expression"])
+    return tuple(names)
+
+def features(series,factor_specs=()):
     if series.basis!="hfq" or series.asset_type!="stock": raise ValueError("学习数据须后复权")
     bars=series.bars;x=[b.close for b in bars];r=rsi(x);a=atr(bars);out=[]
-    for i in range(60,len(x)):
+    feature_names(factor_specs)
+    extra=[]
+    if factor_specs:
+        from .factors import compute
+        extra=[(spec["sign"],compute(series,spec["expression"])) for spec in factor_specs]
+    lookback=120 if factor_specs else 60
+    for i in range(lookback,len(x)):
+        if factor_specs and any(bars[i-lookback].day<=gap<=bars[i].day for gap in series.missing_suspended_sessions):continue
         p=x[i];v=[b.volume for b in bars[i-20:i]]
         if not sum(v): continue
         rets=[x[j]/x[j-1]-1 for j in range(i-19,i+1)]
         f=[p/x[i-5]-1,p/x[i-20]-1,p/x[i-60]-1,pstdev(rets),
            p/mean(x[i-19:i+1])-1,p/mean(x[i-59:i+1])-1,r[i],a[i]/p,
            bars[i].volume/mean(v),p/max(x[i-19:i+1])-1]
+        if extra:
+            values=[(sign,vec[i]) for sign,vec in extra]
+            if any(v is None or not isfinite(v) for _,v in values):continue
+            f.extend(sign*v for sign,v in values)
         if not all(isfinite(z) for z in f): raise ValueError("因子无效")
         out.append((i,bars[i].day,f))
     return out
 
-def dataset(universe,horizon):
+def dataset(universe,horizon,factor_specs=()):
     if not universe or not 1<=horizon<=60: raise ValueError("学习窗口无效")
     if len({s.ticker for s in universe})!=len(universe): raise ValueError("证券重复")
     out=[]
     for s in universe:
-        for i,d,f in features(s):
+        for i,d,f in features(s,factor_specs):
             if i+horizon<len(s.bars):
                 label_end=s.bars[i+horizon].day
                 if any(d<gap<=label_end for gap in s.missing_suspended_sessions):continue
@@ -85,7 +109,9 @@ def train(universe,horizon,train_end,valid_end,test_end,backend="lightgbm"):
 
 def predict(model,series,metadata):
     if series.bars[-1].day!=series.as_of: raise ValueError("预测缺少截止日行情")
-    f=features(series)
+    specs=metadata.get("factor_specs",[])
+    if tuple(metadata["features"])!=feature_names(specs):raise ValueError("模型因子契约不一致")
+    f=features(series,specs)
     if not f or f[-1][1]!=series.as_of: raise ValueError("预测因子不完整")
     if series.as_of<date.fromisoformat(metadata["split"]["valid_end"]): raise ValueError("预测时点早于模型校准结束")
     p=float(model.predict([f[-1][2]])[0]);radius=metadata["residual_radius"];ref=series.bars[-1].close

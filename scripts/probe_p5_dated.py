@@ -5,7 +5,6 @@ import json
 import baostock as bs
 from alphastock.universe import baostock_members
 from alphastock.data import baostock_series
-from alphastock.factor_lab import research
 from alphastock.model_tournament import tournament
 from alphastock.model_registry import register,admission
 
@@ -36,12 +35,12 @@ snapshots=[baostock_members("000016.SH",d) for d in dates]
 symbols=sorted(set().union(*(set(s["members"]) for s in snapshots)))
 u=[baostock_series(t,"hfq",start,bounds[-1]) for t in symbols]
 with TemporaryDirectory() as root:
-    model,report=tournament(u,5,*bounds,snapshots=snapshots,coverage_min=.9)
+    model,report=tournament(u,5,*bounds,snapshots=snapshots,coverage_min=.9,factor_budget=40)
     ident=register(root,model,report)
-    factors=research(u,bounds[0],bounds[1],bounds[-1],budget=40,snapshots=snapshots,coverage_min=.9)
+    factors=report["factor_discovery"]
     print(json.dumps({"model_id":ident,"index":"000016.SH","symbols":len(symbols),
                       "bars":sum(len(s.bars) for s in u),"snapshots":len(snapshots),
                       "split":report["split"],"coverage":report["coverage"],
                       "selection":report["selection"],"test":report["test"],
-                      "admission":admission(report),"factors":factors,
+                      "admission":admission(report),"factors":factors,"model_features":report["features"],
                       "cost_benchmark":"unverified: requires paired execution evidence, historical limit bands and corporate actions"},ensure_ascii=False))
