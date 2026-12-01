@@ -4,10 +4,10 @@ Targets are close-time decisions; executions are next-session only.
 from datetime import date
 from decimal import Decimal
 from math import isfinite
-from .rules import money,stamp_rate,buy_quantity,sell_quantity,quantity_grid
-from .backtest import CorporateAction
+from .rules import money,stamp_rate,buy_quantity,sell_quantity,quantity_grid,transfer_rate
+from .settlement import CorporateAction,SettlementBook
 
-def rebalance(raw,adjusted,targets,capital=100000,commission=.0003,slippage=.001,participation=None,actions=None):
+def rebalance(raw,adjusted,targets,capital=100000,commission=.0003,slippage=.001,participation=None,actions=None,transfer=None):
     if not raw or set(raw)!=set(adjusted) or not isfinite(capital) or capital<=0 or not 0<=commission<1 or not 0<=slippage<1:
         raise ValueError("组合或费用参数无效")
     if participation is not None and not 0<participation<=1:raise ValueError("成交参与率无效")
@@ -29,26 +29,23 @@ def rebalance(raw,adjusted,targets,capital=100000,commission=.0003,slippage=.001
         for e in values:
             if not isinstance(e,CorporateAction) or e.day not in days or (t,e.day) in events:raise ValueError("公司行动日期重复或无效")
             events[t,e.day]=e
-    cash=money(capital);pos=dict.fromkeys(symbols,0);fills=[];nav=[];settlements=[];pending=None
+    if transfer is not None and not 0<=transfer<1:raise ValueError("过户费率无效")
+    cash=money(capital);pos=dict.fromkeys(symbols,0);fills=[];nav=[];book=SettlementBook();pending=None
     for i,day in enumerate(days):
         bars={t:raw[t].bars[i] for t in symbols}
         for t,b in bars.items():
-            if not pos[t]:continue
-            if i:
+            if i and (pos[t] or book.outstanding_shares(t)):
                 prev=raw[t].bars[i-1]
                 a=adjusted[t].bars
                 ratio=(a[i].close/b.close)/(a[i-1].close/prev.close)
                 if abs(ratio-1)>.0005 and (t,day) not in events:raise ValueError("持仓公司行动缺少结算证据："+t+" "+str(day))
-            if (t,day) in events:
-                e=events[t,day];q=Decimal(pos[t])*Decimal(str(e.share_multiplier))
-                if q!=int(q):raise ValueError("碎股结算缺少证据")
-                credit=money(pos[t]*e.cash_per_share);cash+=credit
-                settlements.append({"symbol":t,"day":str(day),"cash_credit":float(credit),"before":pos[t],"after":int(q),"source":e.source});pos[t]=int(q)
+            if (t,day) in events:book.entitlement(t,events[t,day],pos[t])
+        cash+=book.settle(day,pos)
         if pending is not None:
             # Rebalance target share quantities are computed once from today's raw opens.
             # The already-issued weights are fixed at the previous close, not chosen using today's prices.
-            value=cash+sum(pos[t]*money(bars[t].open) for t in symbols)
-            desired={t:buy_quantity(t,int(value*Decimal(str(pending.get(t,0)))/money(bars[t].open))) for t in symbols}
+            value=cash+sum(pos[t]*money(bars[t].open) for t in symbols)+book.receivable_value({t:b.open for t,b in bars.items()})
+            desired={t:max(0,buy_quantity(t,int(value*Decimal(str(pending.get(t,0)))/money(bars[t].open)))-book.outstanding_shares(t)) for t in symbols}
             for side in ("sell","buy"):
                 for t in symbols:
                     b=bars[t];delta=desired[t]-pos[t]
@@ -68,7 +65,7 @@ def rebalance(raw,adjusted,targets,capital=100000,commission=.0003,slippage=.001
                             q=min(q,sell_quantity(t,cap,pos[t]) if side=="sell" else buy_quantity(t,cap))
                     def fee(n):
                         gross=n*price
-                        return max(Decimal("5"),money(gross*Decimal(str(commission))))+(money(gross*stamp_rate(day)) if side=="sell" else 0)
+                        return max(Decimal("5"),money(gross*Decimal(str(commission))))+(money(gross*stamp_rate(day)) if side=="sell" else 0)+money(gross*(Decimal(str(transfer)) if transfer is not None else transfer_rate(t,day)))
                     if side=="buy" and not reason:
                         _,step=quantity_grid(t)
                         q=min(q,buy_quantity(t,int(cash/price)))
@@ -79,18 +76,18 @@ def rebalance(raw,adjusted,targets,capital=100000,commission=.0003,slippage=.001
                     fills.append({"day":str(day),"symbol":t,"side":side,"status":"filled","quantity":q,"price":float(price),"fee":float(cost)})
             # Each decision executes on one next session only. A later close may issue a new decision.
             pending=None
-        value=cash+sum(pos[t]*money(bars[t].close) for t in symbols)
-        nav.append({"day":str(day),"equity":float(value),"cash":float(cash),"positions":dict(pos)})
+        value=cash+sum(pos[t]*money(bars[t].close) for t in symbols)+book.receivable_value({t:b.close for t,b in bars.items()})
+        nav.append({"day":str(day),"equity":float(value),"cash":float(cash),"positions":dict(pos),**book.summary()})
         if day in targets:pending=targets[day]
     peak=capital;dd=0
     for row in nav:peak=max(peak,row["equity"]);dd=min(dd,row["equity"]/peak-1)
-    return {"cash":float(cash),"positions":pos,"orders":fills,"equity":nav,"net_return":nav[-1]["equity"]/capital-1,"max_drawdown":dd,"corporate_actions":settlements,
-            "assumptions":{"execution":"previous close weights, next open, sell before buy","participation":participation,"commission":commission,"slippage":slippage,"limitations":["单次目标仅执行下一交易日；拒单不会跨日暗中补单","无开盘量限制时为无限流动性研究假设","只支持已明确结算的公司行动"]}}
+    return {"cash":float(cash),"positions":pos,"orders":fills,"equity":nav,"net_return":nav[-1]["equity"]/capital-1,"max_drawdown":dd,"corporate_actions":book.records,**book.summary(),
+            "assumptions":{"execution":"previous close weights, next open, sell before buy","participation":participation,"commission":commission,"transfer":transfer if transfer is not None else "date_versioned","slippage":slippage,"limitations":["单次目标仅执行下一交易日；拒单不会跨日暗中补单","无开盘量限制时为无限流动性研究假设","只支持已明确权益与到账日期的公司行动；收益未扣个人红利所得税"]}}
 
 def from_payload(workbench,args):
     t={date.fromisoformat(k):v for k,v in args["targets"].items()}
     names=set().union(*(set(v) for v in t.values()))
     if not names:raise ValueError("至少指定一个证券")
     pairs={k:workbench._pair(k,args.get("as_of")) for k in names}
-    events={k:[CorporateAction(**{**e,"day":date.fromisoformat(e["day"])}) for e in v] for k,v in args.get("actions",{}).items()}
+    events={k:[CorporateAction.from_payload(e) for e in v] for k,v in args.get("actions",{}).items()}
     return rebalance({k:v[0] for k,v in pairs.items()},{k:v[1] for k,v in pairs.items()},t,actions=events,**args.get("parameters",{}))

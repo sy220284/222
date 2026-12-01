@@ -2,29 +2,20 @@
 Corporate actions are explicit, dated settlement inputs; no inferred splits.
 """
 from decimal import Decimal
-from dataclasses import dataclass
 from datetime import date
 from math import isfinite
 from .domain import Series
 from .analysis import sma
-from .rules import money,stamp_rate,buy_quantity,sell_quantity
+from .rules import money,stamp_rate,buy_quantity,sell_quantity,transfer_rate
 
-@dataclass(frozen=True)
-class CorporateAction:
-    day: date
-    cash_per_share: float=0
-    share_multiplier: float=1
-    source: str=""
-    def __post_init__(self):
-        if not self.source or not isfinite(self.cash_per_share) or self.cash_per_share<0 or not isfinite(self.share_multiplier) or self.share_multiplier<=0:
-            raise ValueError("公司行动须有明确结算日、来源及合法金额/比例")
+from .settlement import CorporateAction,SettlementBook
 
 def ma_cross(signal:Series,short=5,long=20):
     if not 1<=short<long: raise ValueError("均线参数无效")
     x=[b.close for b in signal.bars];a=sma(x,short);b=sma(x,long)
     return {bar.day:int(a[i]>b[i]) for i,bar in enumerate(signal.bars) if b[i] is not None}
 
-def run(raw:Series,signal:Series,targets,capital=100000,commission=.0003,stamp=None,slippage=.001,actions=(),max_open_participation=None):
+def run(raw:Series,signal:Series,targets,capital=100000,commission=.0003,stamp=None,slippage=.001,actions=(),max_open_participation=None,transfer=None):
     if raw.asset_type!="stock" or signal.asset_type!="stock" or raw.basis!="raw" or raw.ticker!=signal.ticker or raw.as_of!=signal.as_of:
         raise ValueError("成交必须使用同证券同截至日原始价格")
     if signal.basis=="raw": raise ValueError("策略信号必须指定复权行情")
@@ -40,21 +31,18 @@ def run(raw:Series,signal:Series,targets,capital=100000,commission=.0003,stamp=N
         raise ValueError("策略目标必须为已知交易日的0/1仓位")
     events={a.day:a for a in actions}
     if len(events)!=len(actions) or not set(events)<=set(dates): raise ValueError("公司行动日期重复或不在交易日序列")
-    cash=money(capital);shares=0;pending=None;orders=[];equity=[];entry_day=None;settlements=[]
+    if transfer is not None and not 0<=transfer<1:raise ValueError("过户费率无效")
+    cash=money(capital);shares=0;pending=None;orders=[];equity=[];entry_day=None;book=SettlementBook()
     # Stop on unsupported holding transformations rather than report artificial gains.
     for i,b in enumerate(raw.bars):
-        if i and shares:
+        if i and (shares or book.outstanding_shares(raw.ticker)):
             ratio=(signal.bars[i].close/b.close)/(signal.bars[i-1].close/raw.bars[i-1].close)
             if abs(ratio-1)>0.0005 and b.day not in events:
                 raise ValueError("持仓遇到复权因子变化但无公司行动结算证据："+b.day.isoformat())
-        if b.day in events and shares:
-            event=events[b.day];gross=money(shares*event.cash_per_share)
-            new=Decimal(shares)*Decimal(str(event.share_multiplier))
-            if new!=int(new): raise ValueError("碎股现金结算未提供")
-            settlements.append({"date":b.day.isoformat(),"cash_credit":float(gross),"shares_before":shares,"shares_after":int(new),"source":event.source})
-            cash+=gross;shares=int(new)
+        if b.day in events:book.entitlement(raw.ticker,events[b.day],shares)
+        positions={raw.ticker:shares};cash+=book.settle(b.day,positions);shares=positions[raw.ticker]
         # A target remains active until superseded. Partial fills continue next session.
-        needs_buy=pending==1 and shares==0
+        needs_buy=pending==1 and shares==0 and not book.outstanding_shares(raw.ticker)
         # For partial-fill mode, buy remaining affordable shares until cash is exhausted.
         if pending==1 and max_open_participation is not None:
             needs_buy=buy_quantity(raw.ticker,int(cash/money(b.open)))>0
@@ -72,7 +60,7 @@ def run(raw:Series,signal:Series,targets,capital=100000,commission=.0003,stamp=N
             rate=Decimal(str(stamp)) if stamp is not None else stamp_rate(b.day)
             def fees(q,sell):
                 gross=q*price
-                return max(Decimal("5"),money(gross*Decimal(str(commission))))+(money(gross*rate) if sell else 0)
+                return max(Decimal("5"),money(gross*Decimal(str(commission))))+(money(gross*rate) if sell else 0)+money(gross*(Decimal(str(transfer)) if transfer is not None else transfer_rate(raw.ticker,b.day)))
             cap=None
             if max_open_participation is not None and not reason:
                 if b.opening_volume is None: reason="MISSING_OPENING_LIQUIDITY"
@@ -96,12 +84,12 @@ def run(raw:Series,signal:Series,targets,capital=100000,commission=.0003,stamp=N
                 shares+=-q if side=="sell" else q
                 if side=="buy": entry_day=b.day
                 orders.append({"date":b.day.isoformat(),"side":side,"status":"filled","price":float(price),"shares":q,"fee":float(fee),"stamp_rate":float(rate),"remaining_shares":shares})
-        equity.append({"date":b.day.isoformat(),"equity":float(cash+shares*money(b.close))})
+        equity.append({"date":b.day.isoformat(),"equity":float(cash+shares*money(b.close)+book.receivable_value({raw.ticker:b.close})),**book.summary()})
         if b.day in targets: pending=targets[b.day]
     peak=equity[0]["equity"];dd=0
     for e in equity:
         peak=max(peak,e["equity"]);dd=min(dd,e["equity"]/peak-1)
     return {"orders":orders,"equity":equity,"cash":float(cash),"shares":shares,"net_return":equity[-1]["equity"]/capital-1,
-            "max_drawdown":dd,"corporate_actions":settlements,
-            "assumptions":{"fill":"next_session_open","commission":commission,"stamp":stamp if stamp is not None else "date_versioned","slippage":slippage,"max_open_participation":max_open_participation,
-                           "limitations":["无开盘参与率设置时为无限流动性研究假设","分红送转需显式结算输入；尚未覆盖复杂配股/税收/到账分离","期末按市值计；非真实下单"]}}
+            "max_drawdown":dd,"corporate_actions":book.records,**book.summary(),
+            "assumptions":{"fill":"next_session_open","commission":commission,"stamp":stamp if stamp is not None else "date_versioned","transfer":transfer if transfer is not None else "date_versioned","slippage":slippage,"max_open_participation":max_open_participation,
+                           "limitations":["无开盘参与率设置时为无限流动性研究假设","分红送转按权益、实际到账与上市日期处理；未覆盖复杂配股及个人红利所得税","期末按市值计；非真实下单"]}}

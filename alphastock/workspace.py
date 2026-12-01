@@ -284,7 +284,7 @@ class Workspace:
                     if receipt["action"]!="trading-calendar" or receipt["status"]!="completed":raise ValueError("需要已核验的交易日历记录")
                     from .p5_validation import cost_benchmark
                     from .backtest import CorporateAction
-                    events={k:[CorporateAction(**{**e,"day":date.fromisoformat(e["day"])}) for e in v] for k,v in a.get("actions",{}).items()}
+                    events={k:[CorporateAction.from_payload(e) for e in v] for k,v in a.get("actions",{}).items()}
                     report["cost_benchmark"]=cost_benchmark(model,universe,w.raw,snapshots,bounds[2],bounds[3],receipt["result"],coverage_min=a.get("coverage_min",.9),actions=events,factor_specs=report["factor_specs"],**a.get("cost_parameters",{}))
                 report={**report,"admission":admission(report)}
                 result={"model_id":register(self.root,model,report),"evaluation":report}

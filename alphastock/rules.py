@@ -37,6 +37,14 @@ def stamp_rate(day):
         raise ValueError("2008-09-19以前印花税需提供显式历史费率")
     return Decimal("0.0005") if day>=date(2023,8,28) else Decimal("0.001")
 
+def transfer_rate(ticker,day):
+    """Both sides, on turnover; ChinaClear 2022-04-29 fee reduction."""
+    if day>=date(2022,4,29):return Decimal("0.00001")
+    b=board(ticker)
+    if b=="bse" and day>=date(2021,11,15):return Decimal("0.000025")
+    if b!="bse" and day>=date(2015,8,1):return Decimal("0.00002")
+    raise ValueError("历史过户费需提供明确费率（2015-08-01以前口径不同）")
+
 @dataclass(frozen=True)
 class Band:
     upper: float|None
