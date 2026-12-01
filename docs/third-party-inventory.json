@@ -236,14 +236,17 @@
     },
     {
       "repo": "simonlin1212/a-stock-data",
-      "license": "Apache-2.0 per plan",
-      "mode": "independent_method",
-      "runtime": null,
-      "review_sha": null,
-      "local": "alphastock/providers.py",
-      "vendored_files": [],
+      "license": "Apache-2.0",
+      "mode": "vendored_source",
+      "runtime": "0121f1ed0fa44025c13f96cb8b03062b31fc3938",
+      "review_sha": "0121f1ed0fa44025c13f96cb8b03062b31fc3938",
+      "local": "alphastock/vendor/a_stock_data.py; alphastock/p1data.py",
+      "vendored_files": [
+        "alphastock/vendor/a_stock_data.py"
+      ],
       "redistribution": "blocked_pending_review",
-      "note": "独立实现同类功能，未批准复制源码；完整功能对照仍待对应阶段"
+      "note": "按用户要求直接提取上游数据函数，保留Apache许可；不将数据源授权视为代码许可",
+      "license_file": "alphastock/vendor/LICENSE.a-stock-data"
     },
     {
       "repo": "rootSunc/CNEquity",
@@ -427,6 +430,7 @@
     {
       "name": "pandas",
       "groups": [
+        "data",
         "qlib"
       ],
       "spec": "pandas>=2.2,<4",
@@ -521,6 +525,11 @@
       "name": "user CSV",
       "scope": "user supplied",
       "rights": "user responsible; not distributed"
+    },
+    {
+      "name": "Tencent quotes/K-line, TDX daily package, Sina adjustment factors",
+      "scope": "explicit research query",
+      "rights": "redistribution unverified"
     }
   ]
 }

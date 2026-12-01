@@ -14,11 +14,15 @@ def audit():
     assert {x["repo"] for x in upstream}==expected,"上游清单与原计划不一致"
     for x in upstream:
         assert x["license"] and x["mode"] and x["note"] and isinstance(x["vendored_files"],list)
-        if x["mode"] in ("pinned_checkout","pinned_service"):
+        if x["mode"] in ("pinned_checkout","pinned_service","vendored_source"):
             assert re.fullmatch("[0-9a-f]{40}",x["runtime"])
         if x["review_sha"] is not None:assert re.fullmatch("[0-9a-f]{40}",x["review_sha"])
         if x["mode"]=="package_runtime":assert "==" in x["runtime"] and x["review_sha"]
-        assert x["redistribution"]=="blocked_pending_review" and not x["vendored_files"],"新增上游复制需专门授权审查"
+        assert x["redistribution"]=="blocked_pending_review"
+        if x["vendored_files"]:
+            assert x["mode"]=="vendored_source" and x["review_sha"] and x.get("license_file")
+            assert (ROOT/x["license_file"]).is_file()
+            for f in x["vendored_files"]:assert (ROOT/f).is_file() and "SPDX-License-Identifier:" in (ROOT/f).read_text()
         for p in x["local"].split("; "):assert (ROOT/p).is_file(),p
     actual={"build":set(project["build-system"]["requires"]), "core":set(project["project"]["dependencies"])}
     actual.update({k:set(v) for k,v in project["project"]["optional-dependencies"].items()})

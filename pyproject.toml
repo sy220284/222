@@ -16,10 +16,10 @@ alphastock = "alphastock.cli:main"
 include = ["alphastock*"]
 
 [tool.setuptools.package-data]
-alphastock = ["static/*"]
+alphastock = ["static/*", "vendor/LICENSE.*"]
 
 [project.optional-dependencies]
-data = ["akshare==1.20.70", "baostock==0.9.4", "requests>=2.32,<3"]
+data = ["akshare==1.20.70", "baostock==0.9.4", "requests>=2.32,<3", "pandas>=2.2,<4"]
 quant = ["lightgbm==4.7.0", "scikit-learn==1.9.1"]
 vibe = ["vibe-trading-ai==0.1.19", "mcp==1.30.0"]
 screen = ["alphasift==0.3.2"]

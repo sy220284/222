@@ -186,6 +186,9 @@ def _baostock_bar(row,ticker):
 
 def baostock_series(ticker,basis,start,as_of):
     """Explicit optional BaoStock source. No fallback to another vendor."""
+    from .providers import _completed
+    _completed(as_of)
+    if start>as_of:raise ValueError("日期范围无效")
     import baostock as bs
     ticker=symbol(ticker)
     code,exchange=ticker.split(".")
@@ -202,6 +205,7 @@ def baostock_series(ticker,basis,start,as_of):
         while rs.next():
             r=dict(zip(rs.fields,rs.get_row_data(),strict=True))
             if r["code"]!=exchange.lower()+"."+code: raise ValueError("返回了不同证券")
+            if not start<=date.fromisoformat(r["date"])<=as_of:raise ValueError("BaoStock返回越界日期")
             bar,gap=_baostock_bar(r,ticker)
             if gap is not None:missing_suspended.append(gap)
             else:bars.append(bar)

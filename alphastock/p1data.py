@@ -1,0 +1,149 @@
+"""P1 adapter boundary: preserve upstream code, normalize only at shared contract."""
+from datetime import date,datetime,timezone,timedelta
+from zoneinfo import ZoneInfo
+from math import isfinite
+from .domain import Bar,Series,symbol
+from .providers import _completed,calendar
+from . import evidence
+
+REVISION="0121f1ed0fa44025c13f96cb8b03062b31fc3938"
+CN=ZoneInfo("Asia/Shanghai")
+def _vendor():
+    from .vendor import a_stock_data
+    return a_stock_data
+
+def vendor_code(ticker):
+    code,ex=symbol(ticker).split(".")
+    return ex.lower()+code
+
+def quote(tickers,upstream=None):
+    tickers=[symbol(t) for t in tickers]
+    if not 1<=len(tickers)<=100 or len(set(tickers))!=len(tickers):raise ValueError("报价须为1—100只不重复证券")
+    v=upstream or _vendor()
+    raw=v.tencent_quote([vendor_code(t) for t in tickers])
+    now=datetime.now(timezone.utc);rows=[]
+    for t in tickers:
+        q=dict(raw[vendor_code(t)])
+        try: stamp=datetime.strptime(q.pop("quote_time"),"%Y%m%d%H%M%S").replace(tzinfo=CN)
+        except (ValueError,TypeError,KeyError) as exc:raise ValueError("腾讯报价缺少可核验时间："+t) from exc
+        if stamp>now+timedelta(minutes=1):raise ValueError("报价时间超前")
+        q.update(symbol=t,quoted_at=stamp.isoformat(),amount_cny=None if q.get("amount_wan") is None else q["amount_wan"]*10000,
+                 market_cap_cny=None if q.get("mcap_yi") is None else q["mcap_yi"]*100000000)
+        # This is a current observation, not a historical point-in-time reconstruction.
+        q["is_stale"]=q.get("is_stale",False) or stamp.date()<now.astimezone(CN).date()
+        rows.append(q)
+    return {"source":"Tencent via a-stock-data","source_url":"https://qt.gtimg.cn/","revision":REVISION,"observed_at":now.isoformat(),"scope":"current_snapshot_only","rows":rows}
+
+def tencent_daily(ticker,basis,start,end,upstream=None):
+    _completed(end);ticker=symbol(ticker)
+    if basis!="raw":raise ValueError("腾讯等差复权不直接混入统一比例复权序列；原始行情请选raw")
+    if start>end or ticker.endswith(".BJ"):raise ValueError("腾讯历史仅沪深；北交所使用通达信盘后包")
+    v=upstream or _vendor();df=v.tencent_kline(vendor_code(ticker),period="day",adjust="",start=str(start),end=str(end))
+    rows=[];urls=set();factor=1 if ticker.startswith(("688","689")) else 100
+    for r in df.to_dict("records"):
+        d=date.fromisoformat(r["date"])
+        if not start<=d<=end or r["code"]!=vendor_code(ticker) or r["adjust"]!="none":raise ValueError("腾讯日线身份、日期或复权口径不一致")
+        urls.add(r["source_url"])
+        rows.append(Bar(d,r["open"],r["high"],r["low"],r["close"],r["volume"]*factor))
+    return Series(ticker,"raw",end,"Tencent:"+",".join(sorted(urls)),tuple(rows),REVISION)
+
+def minute_snapshot(ticker,period="m5",count=120,upstream=None):
+    ticker=symbol(ticker);v=upstream or _vendor()
+    if period not in ("m1","m5","m15","m30","m60") or type(count) is not int or not 1<=count<=320:raise ValueError("分钟参数无效")
+    df=v.tencent_kline(vendor_code(ticker),period=period,adjust="",count=count)
+    now=datetime.now(CN);rows=[]
+    for r in df.to_dict("records"):
+        ts=datetime.strptime(r["datetime"],"%Y-%m-%d %H:%M").replace(tzinfo=CN)
+        if r["code"]!=vendor_code(ticker) or ts>now:raise ValueError("分钟行情身份或时间不一致")
+        b=Bar(ts.date(),r["open"],r["high"],r["low"],r["close"],r["volume"]*(1 if ticker.startswith(("688","689")) else 100))
+        rows.append({"timestamp":ts.isoformat(),"open":b.open,"high":b.high,"low":b.low,"close":b.close,"volume_shares":b.volume,"amount_cny":None,
+                     "volume_quality":"provider_reported_lot_conversion" if not ticker.startswith(("688","689")) else "provider_reported_shares","source_url":r["source_url"]})
+    return {"symbol":ticker,"basis":"raw","frequency":period,"source":"Tencent via a-stock-data","revision":REVISION,
+            "scope":"recent_snapshot_only","observed_at":now.isoformat(),"rows":rows,"warning":"最新分钟可能未完成，成交额缺失，非可直接撮合的完整分钟证据"}
+
+def _stock_code(ticker):
+    c,ex=ticker.split(".")
+    return (ex=="SH" and c.startswith(("600","601","603","605","688","689"))) or (ex=="SZ" and c.startswith(("000","001","002","003","300","301"))) or (ex=="BJ" and c.startswith(("43","83","87","88","92")))
+
+def daily_package(day,upstream=None):
+    _completed(day);v=upstream or _vendor()
+    frame=v.tdx_daily_package(day)
+    rows=[];counts={k:0 for k in ("SH","SZ","BJ")};seen=set()
+    for r in frame.to_dict("records"):
+        t=symbol(r["code"]+"."+r["market"].upper())
+        if date.fromisoformat(r["date"])!=day or t in seen:raise ValueError("盘后包日期或证券重复")
+        seen.add(t)
+        if not _stock_code(t):continue
+        # Missing OHLC on inactive instruments is evidence, not a zero price bar.
+        valid=all(isfinite(r[k]) and r[k]>0 for k in ("open","high","low","close"))
+        if valid:Bar(day,r["open"],r["high"],r["low"],r["close"],r["volume"],amount=r["amount"])
+        counts[t.split(".")[1]]+=1
+        rows.append({"symbol":t,"name":r["name"],"day":str(day),"open":r["open"] if valid else None,
+                     "high":r["high"] if valid else None,"low":r["low"] if valid else None,"close":r["close"],
+                     "volume_shares":r["volume"],"amount_cny":r["amount"],"previous_close":r["prev_close"],
+                     "status":"priced" if valid else "missing_ohlc","source_url":r["source_url"]})
+    if not rows:raise ValueError("盘后包无符合A股号段的记录")
+    return {"as_of":str(day),"basis":"raw","source":"TDX daily package via a-stock-data","revision":REVISION,
+            "market_counts":counts,"rows":rows,"scope":"provider_package_code_ranges","warning":"号段过滤不等于经过历史证券名录确认的完整上市股票池"}
+
+def baostock_roster(day,bs=None):
+    _completed(day)
+    if bs is None:import baostock as bs
+    session=bs.login()
+    if session.error_code!="0":raise RuntimeError(session.error_msg)
+    try:
+        rs=bs.query_all_stock(day=str(day))
+        if rs.error_code!="0":raise RuntimeError(rs.error_msg)
+        rows=[];seen=set()
+        while rs.next():
+            r=dict(zip(rs.fields,rs.get_row_data(),strict=True))
+            ex,c=r["code"].split(".");t=symbol(c+"."+ex.upper())
+            if not _stock_code(t):continue
+            if t in seen or r["tradeStatus"] not in ("0","1"):raise ValueError("历史证券名录重复或状态无效")
+            seen.add(t);rows.append({"symbol":t,"name":r["code_name"],"trading":r["tradeStatus"]=="1"})
+        if rs.error_code!="0":raise RuntimeError(rs.error_msg)
+        if not rows:raise ValueError("历史名录为空，无法证明覆盖")
+        return {"as_of":str(day),"source":"BaoStock:query_all_stock","rows":rows,"scope":"SH/SZ vendor historical roster","bj_supported":False}
+    finally:bs.logout()
+
+def security_basic(ticker,bs=None):
+    ticker=symbol(ticker)
+    if ticker.endswith(".BJ"):raise ValueError("BaoStock证券基本信息不覆盖北交所")
+    if bs is None:import baostock as bs
+    code,ex=ticker.split(".");want=ex.lower()+"."+code
+    session=bs.login()
+    if session.error_code!="0":raise RuntimeError(session.error_msg)
+    try:
+        rs=bs.query_stock_basic(code=want)
+        if rs.error_code!="0":raise RuntimeError(rs.error_msg)
+        rows=[]
+        while rs.next():rows.append(dict(zip(rs.fields,rs.get_row_data(),strict=True)))
+        if rs.error_code!="0":raise RuntimeError(rs.error_msg)
+        if len(rows)!=1 or rows[0]["code"]!=want:raise ValueError("证券身份缺失或不一致")
+        r=rows[0]
+        return {"symbol":ticker,"name":r["code_name"],"list_date":r["ipoDate"],"delist_date":r["outDate"] or None,"status":r["status"],
+                "observed_at":datetime.now(timezone.utc).isoformat(),"source":"BaoStock:query_stock_basic","scope":"observed_security_lifecycle"}
+    finally:bs.logout()
+
+def coverage(roster,package):
+    if roster["as_of"]!=package["as_of"]:raise ValueError("覆盖对比日期必须一致")
+    expected={r["symbol"] for r in roster["rows"] if r["trading"]};observed={r["symbol"] for r in package["rows"] if r["status"]=="priced"}
+    out={}
+    for ex in ("SH","SZ","BJ"):
+        a={t for t in expected if t.endswith("."+ex)};b={t for t in observed if t.endswith("."+ex)}
+        out[ex]={"expected_trading":len(a) if ex!="BJ" else None,"observed_priced":len(b),"matched":len(a&b) if ex!="BJ" else None,
+                 "coverage":len(a&b)/len(a) if a and ex!="BJ" else None,"missing":sorted(a-b) if ex!="BJ" else None}
+    return {"as_of":roster["as_of"],"markets":out,"warning":"北交所缺独立历史名录时不计算覆盖比例；沪深仅以BaoStock供应商名录为分母"}
+
+def sina_hfq(raw,upstream=None):
+    if raw.basis!="raw" or raw.asset_type!="stock":raise ValueError("复权必须以原始个股行情为输入")
+    v=upstream or _vendor()
+    all_factors=v.sina_adjust_factor(vendor_code(raw.ticker),"hfq")
+    factors=[f for f in all_factors if date.fromisoformat(f["date"])<=raw.as_of]
+    dates=[date.fromisoformat(f["date"]) for f in factors]
+    if len(set(dates))!=len(dates) or any(not isfinite(f["factor"]) or f["factor"]<=0 for f in factors):raise ValueError("复权因子无效")
+    values=v.apply_adjust([{"date":str(b.day),"open":b.open,"high":b.high,"low":b.low,"close":b.close} for b in raw.bars],factors,"hfq")
+    from dataclasses import replace
+    bars=tuple(replace(b,open=r["open"],high=r["high"],low=r["low"],close=r["close"],limit_up=None,limit_down=None,unlimited=False,opening_volume=None)
+               for b,r in zip(raw.bars,values,strict=True))
+    return replace(raw,basis="hfq",source=raw.source+"+Sina factors (historical reconstructed; not strict publication PIT)",bars=bars,dataset_version=REVISION)

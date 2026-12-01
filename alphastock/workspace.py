@@ -6,7 +6,7 @@ from threading import RLock
 import os
 from .domain import Series,Bar
 from .data import csv_text,CNEquity,baostock_series
-from . import evidence,evaluation,providers,marketdata,journal
+from . import evidence,evaluation,providers,marketdata,journal,data_cache
 from .service import Workbench
 from .provenance import CONTRACT_VERSION
 
@@ -25,6 +25,7 @@ class Workspace:
         with closing(evidence.connect(self.path)) as db:
             with db: db.execute("CREATE TABLE IF NOT EXISTS active_series(ticker TEXT NOT NULL,basis TEXT NOT NULL,digest TEXT NOT NULL REFERENCES evidence(digest),PRIMARY KEY(ticker,basis))")
             journal.init(db)
+            data_cache.init(db)
         if initial or raw:self.save([*(initial or {}).values(),*(raw or {}).values()])
     def save(self,series):
         with self.lock,closing(evidence.connect(self.path)) as db:
@@ -94,9 +95,33 @@ class Workspace:
             if name=="lake-dataset":
                 if not self.config["cne_url"]:raise ValueError("启动时尚未配置 CNEquity")
                 return CNEquity(self.config["cne_url"],os.environ.get("CNE_TOKEN")).dataset(a["dataset"],a["tickers"],date.fromisoformat(a["start"]),date.fromisoformat(a["as_of"]))
+            if name in ("tencent-quotes","minute-snapshot","daily-package","historical-roster","security-basic","trading-calendar","data-coverage"):
+                from . import p1data
+                if name=="tencent-quotes":return p1data.quote(a["tickers"])
+                if name=="minute-snapshot":return p1data.minute_snapshot(a["ticker"],a.get("period","m5"),a.get("count",120))
+                if name=="security-basic":return p1data.security_basic(a["ticker"])
+                if name=="trading-calendar":
+                    start,end=date.fromisoformat(a["start"]),date.fromisoformat(a["as_of"])
+                    if start>end:raise ValueError("日历日期无效")
+                    return {"start":str(start),"as_of":str(end),"source":"AKShare:Sina trading calendar","sessions":[str(d) for d in providers.calendar(start,end)]}
+                day=date.fromisoformat(a["as_of"])
+                def cached(provider,loader):
+                    with closing(evidence.connect(self.path)) as db:return data_cache.fetch(db,{"provider":provider,"day":str(day)},loader,refresh=a.get("refresh",False))
+                if name=="daily-package":return cached("tdx-package",lambda:p1data.daily_package(day))
+                if name=="historical-roster":return cached("baostock-roster",lambda:p1data.baostock_roster(day))
+                roster=cached("baostock-roster",lambda:p1data.baostock_roster(day))
+                package=cached("tdx-package",lambda:p1data.daily_package(day))
+                return {**p1data.coverage(roster["value"],package["value"]),"inputs":{"roster":roster["digest"],"package":package["digest"]}}
+            if name=="sina-hfq":
+                from .p1data import sina_hfq
+                raw=self.workbench("raw")._get(a["ticker"],a.get("as_of"))
+                return self.save([sina_hfq(raw)])
             if name=="fetch_daily":
                 source=a["provider"];ticker=a["ticker"];start=date.fromisoformat(a["start"]);end=date.fromisoformat(a["as_of"])
-                if source=="akshare":s=providers.daily(ticker,basis,start,end)
+                if source=="tencent":
+                    from .p1data import tencent_daily
+                    s=tencent_daily(ticker,basis,start,end)
+                elif source=="akshare":s=providers.daily(ticker,basis,start,end)
                 elif source=="baostock":s=baostock_series(ticker,basis,start,end)
                 elif source=="cnequity":
                     if not self.config["cne_url"]:raise ValueError("启动时尚未配置 CNEquity")
