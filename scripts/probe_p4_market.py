@@ -15,11 +15,12 @@ if sys.argv[1]=="themes":
     print(json.dumps({"day":str(end),"count":len(r["reasons"]),"note":r["note"]},ensure_ascii=False))
 else:
     package=lru_cache(maxsize=8)(daily_package)
-    pools=lru_cache(maxsize=32)(_pool_raw)
     rows=[]
     for d in days[-5:]:
-        r=session(d,package_loader=package,pool_loader=pools)
+        r=session(d,package_loader=package)
         assert r["evidence"] and all(e["declared_total"]==e["verified_rows"] for e in r["evidence"])
         print(json.dumps({"day":str(d),"limit_up":r["limit_up_count"],"broken":r["broken_count"],"limit_down":r["limit_down_count"],"return_coverage":r["return_coverage"],"breadth":r["breadth"]},ensure_ascii=False),flush=True)
         rows.append(r)
     print(json.dumps(cycle(rows),ensure_ascii=False))
+    r=theme_tree(rows[-1],theme_reasons(end),theme_reasons(days[-2]));assert r["rows"] and r["coverage"]["sample"]>0
+    print(json.dumps({"theme_coverage":r["coverage"],"themes":len(r["rows"]),"focus":r["weighted_focus"]},ensure_ascii=False))

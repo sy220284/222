@@ -29,3 +29,20 @@ class P4MarketTests(unittest.TestCase):
     def test_rotation_alignment(self):
         a=[{"day":str(date(2024,1,1)+timedelta(days=i)),"close":i+1} for i in range(8)]
         with self.assertRaises(ValueError):rotation({"a":a,"b":a[:3]+a[4:]},a[-1]["day"],windows=(5,))
+
+    def test_duplicate(self):
+        d=date(2024,6,28);p={"as_of":str(d),"source":"fixture","rows":[{"symbol":"600519.SH","status":"priced","close":11,"previous_close":10}]}
+        r={"c":"600519","p":11000,"zdp":10}
+        with self.assertRaises(ValueError):_price_match([r,r],p,d,"zt")
+    def test_mixed_market_lhb(self):
+        from alphastock.marketdata import dragon_tiger
+        class Source:
+            def stock_lhb_detail_em(self,**kw):
+                records=[{"代码":c,"上榜日":"2024-06-28","上榜原因":"x","龙虎榜净买额":1,"龙虎榜买入额":2,"龙虎榜卖出额":1,"龙虎榜成交额":3} for c in ("200002","300750")]
+                class Frame:
+                    empty=False
+                    columns=records[0].keys()
+                    def to_dict(self,mode):return records
+                return Frame()
+        r=dragon_tiger("300750.SZ",date(2024,6,28),date(2024,6,28),Source())
+        self.assertEqual(len(r["rows"]),1)

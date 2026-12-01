@@ -40,12 +40,23 @@ def session(day,ak=None,request=None,package_loader=daily_package,pool_loader=No
     if len(days)<2 or days[-1]!=day:raise ValueError("目标日不是已完成交易日")
     prev=days[-2];evidence=[];packages={d:package_loader(d) for d in (prev,day)}
     def get(endpoint,d):
-        rows,meta=(pool_loader or _pool_raw)(endpoint,d,request)
-        if not rows and meta["qdate"]!=d.strftime("%Y%m%d"):raise ValueError("历史空池日期未独立证实："+endpoint)
-        if meta["declared_total"] is None:raise ValueError("供应商未提供完整池总数："+endpoint)
-        verified=_price_match(rows,packages[d],d,endpoint)
-        evidence.append({**meta,**verified,"requested":str(d)})
-        return rows
+        from time import sleep
+        failures=[]
+        for attempt in range(3):
+            # Transport errors / rate limits propagate; only inconsistent data
+            # snapshots receive a bounded re-read. Never cache a rejected pool.
+            try:
+                rows,meta=(pool_loader or _pool_raw)(endpoint,d,request)
+                if not rows and meta["qdate"]!=d.strftime("%Y%m%d"):raise ValueError("历史空池日期未独立证实："+endpoint)
+                if meta["declared_total"] is None:raise ValueError("供应商未提供完整池总数："+endpoint)
+                verified=_price_match(rows,packages[d],d,endpoint)
+            except ValueError as exc:
+                failures.append(str(exc))
+                if attempt==2:raise ValueError("历史池三次核验失败："+endpoint+" "+str(d)+"；"+" | ".join(failures)) from exc
+                sleep(1);continue
+            evidence.append({**meta,**verified,"requested":str(d),"rejected_snapshots":failures})
+            return rows
+        raise RuntimeError("历史池未完成核验")
     def parse(zt,zb,d):
         boards={};sealed=[]
         for r in zt:
@@ -120,7 +131,9 @@ def theme_tree(s,current,previous):
     rows=[]
     for tag,g in groups.items():
         n=len(g["sealed"]);p=len(g["previous"]);b=len(g["broken"]);d=len(g["down"])
-        rows.append({"theme":tag,**g,"sealed_count":n,"previous_count":p,"first_board_count":sum(r["boards"]==1 for r in g["sealed"]),
+        from .vendor.vibe_shortline import _state_of
+        state=_state_of({"limit_up":n,"highest":max((r["boards"] for r in g["sealed"]),default=0),"prev_members":p,"continuation_rate":len({r["symbol"] for r in g["sealed"]}&set(g["previous"]))/p if p else None,"broken_rate":b/(n+b) if n+b else None,"first_boards":sum(r["boards"]==1 for r in g["sealed"])},has_prev=bool(prior),prev_complete=all(tags_of(prior.get(c,"")) for c in s["previous_boards"]))
+        rows.append({"theme":tag,"state":state,**g,"sealed_count":n,"previous_count":p,"first_board_count":sum(r["boards"]==1 for r in g["sealed"]),
             "max_boards":max((r["boards"] for r in g["sealed"]),default=0),
             "continuation_rate":len({r["symbol"] for r in g["sealed"]}&set(g["previous"]))/p if p else None,
             "broken_count":b,"limit_down_count":d})

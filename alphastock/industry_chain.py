@@ -30,7 +30,7 @@ def segment_graph(ticker,as_of,ak=None):
         period=_date(r["报告日期"])
         if not as_of-timedelta(days=730)<=period<=as_of:continue
         rows.append({"period_end":str(period),"category":str(r["分类类型"]),"name":str(r["主营构成"]),
-                     "revenue":_nullable(r["主营收入"]),"revenue_pct":_nullable(r["收入比例"]),"cost":_nullable(r["主营成本"]),"gross_margin_pct":_nullable(r["毛利率"])})
+                     "revenue":_nullable(r["主营收入"]),"revenue_ratio_provider":_nullable(r["收入比例"]),"cost":_nullable(r["主营成本"]),"gross_margin_ratio_provider":_nullable(r["毛利率"])})
     if not rows:raise ValueError("近两年主营构成无记录")
     from .marketdata import announcements
     disclosure=announcements(ticker,min(date.fromisoformat(r["period_end"]) for r in rows),as_of,ak)

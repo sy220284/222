@@ -31,7 +31,9 @@ def dragon_tiger(ticker,start,as_of,ak=None):
     rows=[]
     for r in _records(df,["代码","上榜日","上榜原因",*fields]):
         day=_date(r["上榜日"])
-        if _code(r["代码"])==ticker and start<=day<=as_of:
+        # The provider table mixes A/B-share and other exchange rows.
+        # Filter exact six-digit requested code before resolving A-share identity.
+        if str(r["代码"]).zfill(6)==ticker.split(".")[0] and _code(r["代码"])==ticker and start<=day<=as_of:
             rows.append({"day":day.isoformat(),"reason":str(r["上榜原因"]),**{v:_nullable(r[k]) for k,v in fields.items()}})
     rows.sort(key=lambda r:r["day"])
     return _envelope(ticker,start,as_of,"AKShare:Eastmoney dragon tiger",rows,
