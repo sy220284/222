@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        source: [tencent, package, delisted]
+        source: [tencent, package, delisted, workspace]
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:

@@ -112,10 +112,13 @@ class Workspace:
                 roster=cached("baostock-roster",lambda:p1data.baostock_roster(day))
                 package=cached("tdx-package",lambda:p1data.daily_package(day))
                 return {**p1data.coverage(roster["value"],package["value"]),"inputs":{"roster":roster["digest"],"package":package["digest"]}}
-            if name=="sina-hfq":
-                from .p1data import sina_hfq
+            if name=="bse-listing":
+                from .p1data import bse_listing
+                return bse_listing()
+            if name in ("sina-hfq","sina-adjust"):
+                from .p1data import sina_adjust
                 raw=self.workbench("raw")._get(a["ticker"],a.get("as_of"))
-                return self.save([sina_hfq(raw)])
+                return self.save([sina_adjust(raw,"hfq" if name=="sina-hfq" else basis)])
             if name=="fetch_daily":
                 from . import p1data
                 from .domain import symbol
@@ -142,7 +145,12 @@ class Workspace:
                         else:raise ValueError("未知行情源")
                         return {"series":evidence.series_payload(s),"coverage":p1data.series_coverage(s,start,end,sessions)}
                     cached=data_cache.fetch(db,query,load_daily,refresh=a.get("refresh",False))
-                return {"catalog":self.save([restore(cached["value"]["series"])]),"coverage":cached["value"]["coverage"],
+                complete=cached["value"]["coverage"]["status"]=="complete_calendar_coverage"
+                # Keep partial source snapshots as evidence but don't overwrite
+                # the active research series with an unexplained gap.
+                catalog=self.save([restore(cached["value"]["series"])]) if complete else self.catalog()
+                return {"catalog":catalog,"coverage":cached["value"]["coverage"],"activated":complete,
+                        "status":"available" if complete else "partial_not_activated",
                         "cache_hit":cached["cache_hit"],"fetched_at":cached["fetched_at"],"input_digest":cached["digest"]}
             if name=="rotation":
                 from .events import rotation

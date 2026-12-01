@@ -23,6 +23,7 @@ def audit():
             assert x["mode"]=="vendored_source" and x["review_sha"] and x.get("license_file")
             assert (ROOT/x["license_file"]).is_file()
             for f in x["vendored_files"]:assert (ROOT/f).is_file() and "SPDX-License-Identifier:" in (ROOT/f).read_text()
+            for f in x.get("vendored_data",[]):assert (ROOT/f).is_file()
         for p in x["local"].split("; "):assert (ROOT/p).is_file(),p
     actual={"build":set(project["build-system"]["requires"]), "core":set(project["project"]["dependencies"])}
     actual.update({k:set(v) for k,v in project["project"]["optional-dependencies"].items()})

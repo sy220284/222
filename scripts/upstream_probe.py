@@ -46,4 +46,10 @@ elif kind=="cnequity":
     lake=c.bars(original.ticker,"raw",date(2024,1,2),end)
     assert [(b.day,b.close,b.volume) for b in original.bars]==[(b.day,b.close,b.volume) for b in lake.bars], "实际源数据与原生湖查询不一致"
     print("CNEquity real adapter: "+s.ticker+" "+str(d))
+    first=c.fundamentals("000001.SZ",date(2024,6,30),["revenue"])
+    revised=c.fundamentals("000001.SZ",date(2025,6,30),["revenue"])
+    assert [r["item_value"] for r in first["rows"]]==[100.0]
+    assert [r["item_value"] for r in revised["rows"]]==[90.0]
+    assert all(r["pit_is_exact"] for r in first["rows"]+revised["rows"])
+    print("CNEquity native strict PIT boundary fixture passed: 100 before revision; 90 after revision")
 else:raise ValueError(kind)

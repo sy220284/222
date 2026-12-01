@@ -251,13 +251,19 @@
     {
       "repo": "rootSunc/CNEquity",
       "license": "Apache-2.0",
-      "mode": "pinned_service",
+      "mode": "vendored_source",
       "runtime": "871b5bfd6895068757a33d4fd55408386d058ae4",
       "review_sha": "871b5bfd6895068757a33d4fd55408386d058ae4",
-      "local": "alphastock/data.py",
-      "vendored_files": [],
+      "local": "alphastock/data.py; alphastock/vendor/bse_codes.py",
+      "vendored_files": [
+        "alphastock/vendor/bse_codes.py"
+      ],
       "redistribution": "blocked_pending_review",
-      "note": "使用固定外部源码或服务接口；数据及模型授权单独核验"
+      "note": "直接移植原生248组北交所新旧代码映射；原生数据湖仍使用固定版本只读MCP接入",
+      "vendored_data": [
+        "alphastock/vendor/seeds/bse_code_mapping.json"
+      ],
+      "license_file": "alphastock/vendor/LICENSE.CNEquity"
     }
   ],
   "dependencies": [

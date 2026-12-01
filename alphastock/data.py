@@ -95,15 +95,18 @@ class CNEquity:
             bars.append(replace(b,suspended=not st["is_trading"],limit_up=band.get("up_limit") if band else None,limit_down=band.get("down_limit") if band else None))
         return replace(raw,bars=tuple(bars),source="CNEquity:daily_bars+trading_status+limit_prices"),adj
     def fundamentals(self,ticker,as_of,items=None):
+        from .providers import _completed
+        _completed(as_of)
         ticker=symbol(ticker)
         self.call("describe_lake",{})
         args={"symbols":[ticker],"as_of":as_of.isoformat(),"pit_mode":"strict","limit":2000}
         if items is not None: args["items"]=items
         page=self.call("query_fundamentals",args)
-        if page.get("truncated") or page.get("returned")!=page.get("total"):
+        if page.get("as_of")!=as_of.isoformat() or page.get("pit_mode")!="strict" or page.get("origin")!="lake":raise ValueError("财报查询时点或来源契约不一致")
+        if page.get("truncated") or page.get("returned")!=page.get("total") or page.get("returned")!=len(page["rows"]):
             raise ValueError("财报数据不完整；缩小科目范围")
         rows=[dict(zip(page["columns"],r,strict=True)) for r in page["rows"]]
-        if any(r.get("symbol")!=ticker or r.get("pit_is_exact") is not True for r in rows):
+        if any(r.get("symbol")!=ticker or r.get("pit_is_exact") is not True or date.fromisoformat(r["announce_date"])>as_of for r in rows):
             raise ValueError("财报历史时点未获严格证据")
         return {"symbol":ticker,"as_of":as_of.isoformat(),"source":"CNEquity:fundamentals",
                 "pit_mode":"strict","rows":rows,"status":"available" if rows else "unavailable",
@@ -196,7 +199,8 @@ def baostock_series(ticker,basis,start,as_of):
     ticker=symbol(ticker)
     code,exchange=ticker.split(".")
     if exchange=="BJ": raise ValueError("BaoStock 适配器不覆盖北交所")
-    flag={"raw":"3","qfq":"2","hfq":"1"}[basis]
+    if basis=="qfq":raise ValueError("BaoStock前复权历史锚点未证实；请选择原始价后使用新浪比例复权")
+    flag={"raw":"3","hfq":"1"}[basis]
     session=bs.login()
     if session.error_code!="0": raise RuntimeError(session.error_msg)
     try:

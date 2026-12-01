@@ -34,3 +34,23 @@ class TestP1Data(unittest.TestCase):
         self.assertEqual(r["coverage"],.5)
         self.assertEqual(r["unknown_sessions"],[str(e)])
         self.assertEqual(s.missing_suspended_sessions,())
+
+    def test_bse_mapping_and_adjustment_anchor(self):
+        from alphastock.p1data import canonical_bse,sina_adjust
+        from alphastock.domain import Bar,Series
+        from alphastock.vendor.bse_codes import legacy_to_current
+        self.assertEqual(len(legacy_to_current()),248)
+        self.assertEqual(canonical_bse("870726.BJ"),"920926.BJ")
+        d=date(2024,1,2);e=date(2024,1,3)
+        s=Series("600519.SH","raw",e,"fixture",(Bar(d,10,10,10,10,100),Bar(e,5,5,5,5,100)))
+        class Fake:
+            def sina_adjust_factor(self,*args):return [{"date":"1900-01-01","factor":1},{"date":str(e),"factor":2},{"date":"2025-01-01","factor":4}]
+            def apply_adjust(self,rows,factors,kind):
+                out=[]
+                for r in rows:
+                    factor=max((f for f in factors if f["date"]<=r["date"]),key=lambda f:f["date"])["factor"]
+                    out.append({**r,**{k:r[k]*factor for k in ("open","high","low","close")},"adj_factor":factor})
+                return out
+        q=sina_adjust(s,"qfq",Fake())
+        self.assertEqual([b.close for b in q.bars],[5,5])
+        self.assertEqual([b.close for b in s.bars],[10,5])

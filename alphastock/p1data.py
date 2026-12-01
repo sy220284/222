@@ -73,6 +73,28 @@ def _stock_code(ticker):
     c,ex=ticker.split(".")
     return (ex=="SH" and c.startswith(("600","601","603","605","688","689"))) or (ex=="SZ" and c.startswith(("000","001","002","003","300","301"))) or (ex=="BJ" and c.startswith(("43","83","87","88","92")))
 
+def canonical_bse(ticker):
+    ticker=symbol(ticker)
+    if not ticker.endswith(".BJ"):return ticker
+    from .vendor.bse_codes import legacy_symbol_map
+    return legacy_symbol_map().get(ticker,ticker)
+
+def bse_listing(ak=None):
+    # Official current listing endpoint exposed by AKShare. Its current roster
+    # must never be presented as the historical universe.
+    from .providers import _ak,_records,_date
+    ak=ak or _ak()
+    rows=[];seen=set()
+    now=datetime.now(CN)
+    for r in _records(ak.stock_info_bj_name_code(),("证券代码","证券简称","上市日期")):
+        t=canonical_bse(str(r["证券代码"]).zfill(6)+".BJ")
+        d=_date(r["上市日期"])
+        if t in seen or not _stock_code(t) or d>now.date():raise ValueError("北交所上市名录身份或日期不一致")
+        seen.add(t);rows.append({"symbol":t,"name":str(r["证券简称"]),"list_date":str(d)})
+    if len(rows)<50:raise ValueError("北交所当前名录异常短")
+    return {"source":"AKShare:official BSE listedcompany","observed_at":now.isoformat(),"scope":"current_listed_only","rows":rows,
+            "warning":"当前在市名录不可作为过去完整名单；无独立历史快照时覆盖比例仍未知"}
+
 def daily_package(day,upstream=None):
     _completed(day);v=upstream or _vendor()
     frame=v.tdx_daily_package(day)
@@ -143,18 +165,26 @@ def coverage(roster,package):
                  "coverage":len(a&b)/len(a) if a and ex!="BJ" else None,"missing":sorted(a-b) if ex!="BJ" else None}
     return {"as_of":roster["as_of"],"markets":out,"warning":"北交所缺独立历史名录时不计算覆盖比例；沪深仅以BaoStock供应商名录为分母"}
 
-def sina_hfq(raw,upstream=None):
+def sina_adjust(raw,basis="hfq",upstream=None):
+    if basis not in ("hfq","qfq"):raise ValueError("比例复权口径无效")
     if raw.basis!="raw" or raw.asset_type!="stock":raise ValueError("复权必须以原始个股行情为输入")
     v=upstream or _vendor()
     all_factors=v.sina_adjust_factor(vendor_code(raw.ticker),"hfq")
     factors=[f for f in all_factors if date.fromisoformat(f["date"])<=raw.as_of]
     dates=[date.fromisoformat(f["date"]) for f in factors]
     if len(set(dates))!=len(dates) or any(not isfinite(f["factor"]) or f["factor"]<=0 for f in factors):raise ValueError("复权因子无效")
+    if any("split" in f or "dividend" in f for f in factors):raise ValueError("本接口仅支持个股比例因子")
+    if not factors:raise ValueError("截止日无复权因子")
+    anchor=max(factors,key=lambda f:f["date"])["factor"]
     values=v.apply_adjust([{"date":str(b.day),"open":b.open,"high":b.high,"low":b.low,"close":b.close} for b in raw.bars],factors,"hfq")
     from dataclasses import replace
-    bars=tuple(replace(b,open=r["open"],high=r["high"],low=r["low"],close=r["close"],limit_up=None,limit_down=None,unlimited=False,opening_volume=None)
+    bars=tuple(replace(b,**{k:r[k] if basis=="hfq" else round(getattr(b,k)*r["adj_factor"]/anchor,4) for k in ("open","high","low","close")},
+                       limit_up=None,limit_down=None,unlimited=False,opening_volume=None)
                for b,r in zip(raw.bars,values,strict=True))
-    return replace(raw,basis="hfq",source=raw.source+"+Sina factors (historical reconstructed; not strict publication PIT)",bars=bars,dataset_version=REVISION)
+    return replace(raw,basis=basis,source=raw.source+"+Sina factors (historical reconstructed; not strict publication PIT; anchor="+str(raw.as_of)+")",bars=bars,dataset_version=REVISION)
+
+def sina_hfq(raw,upstream=None):
+    return sina_adjust(raw,"hfq",upstream)
 
 def series_coverage(series,start,end,sessions):
     if start>end or end!=series.as_of:raise ValueError("覆盖报告区间无效")
@@ -175,16 +205,17 @@ def package_series(ticker,start,end,sessions,loader):
     _completed(end);ticker=symbol(ticker)
     if not _stock_code(ticker) or start>end or not 1<=len(sessions)<=120:raise ValueError("盘后包查询范围须为1—120交易日的A股个股")
     if list(sessions)!=sorted(set(sessions)) or any(not start<=d<=end for d in sessions):raise ValueError("日历日期无效")
-    bars=[];missing=[]
+    requested=ticker;ticker=canonical_bse(ticker)
+    bars=[];missing=[];source_symbols=set()
     for d in sessions:
         obj=loader(d)
         if obj["as_of"]!=str(d) or obj["basis"]!="raw":raise ValueError("盘后包口径或日期不一致")
-        matches=[r for r in obj["rows"] if r["symbol"]==ticker]
+        matches=[r for r in obj["rows"] if canonical_bse(r["symbol"])==ticker]
         if len(matches)>1:raise ValueError("盘后包同一证券重复")
         if not matches or matches[0]["status"]!="priced":
             missing.append(str(d));continue
-        r=matches[0]
+        r=matches[0];source_symbols.add(r["symbol"])
         bars.append(Bar(d,r["open"],r["high"],r["low"],r["close"],r["volume_shares"],amount=r["amount_cny"]))
     if not bars:raise ValueError("盘后包没有该证券有效行情；不可推断停牌或退市")
-    s=Series(ticker,"raw",end,"TDX daily package via a-stock-data",tuple(bars),REVISION)
-    return s,series_coverage(s,start,end,sessions)
+    s=Series(ticker,"raw",end,"TDX daily package via a-stock-data; source symbols="+",".join(sorted(source_symbols)),tuple(bars),REVISION)
+    return s,{**series_coverage(s,start,end,sessions),"requested_symbol":requested,"source_symbols":sorted(source_symbols),"bse_mapping_revision":"871b5bfd6895068757a33d4fd55408386d058ae4"}

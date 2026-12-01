@@ -16,7 +16,7 @@ alphastock = "alphastock.cli:main"
 include = ["alphastock*"]
 
 [tool.setuptools.package-data]
-alphastock = ["static/*", "vendor/LICENSE.*"]
+alphastock = ["static/*", "vendor/LICENSE.*", "vendor/seeds/*.json"]
 
 [project.optional-dependencies]
 data = ["akshare==1.20.70", "baostock==0.9.4", "requests>=2.32,<3", "pandas>=2.2,<4"]

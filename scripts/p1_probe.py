@@ -19,9 +19,10 @@ elif kind=="package":
     assert c["markets"]["SH"]["coverage"]>.8 and c["markets"]["SZ"]["coverage"]>.8
     from alphastock.p1data import package_series
     bj=next(row["symbol"] for row in p["rows"] if row["symbol"].endswith(".BJ") and row["status"]=="priced" and row["volume_shares"]>0)
-    series,report=package_series(bj,d,d,[d],lambda day:p)
+    from alphastock.p1data import canonical_bse
+    series,report=package_series(canonical_bse(bj),d,d,[d],lambda day:p)
     assert len(series.bars)==1 and report["coverage"]==1
-    print(json.dumps({"package_counts":p["market_counts"],"coverage":c,"bj_sample":bj,"bj_close":series.bars[0].close},ensure_ascii=False))
+    print(json.dumps({"package_counts":p["market_counts"],"coverage":c,"bj_sample":bj,"canonical_bj":series.ticker,"bj_close":series.bars[0].close},ensure_ascii=False))
 elif kind=="delisted":
     r=security_basic("300104.SZ")
     assert r["delist_date"]
@@ -31,4 +32,20 @@ elif kind=="delisted":
     assert len(a.bars)==len(s.bars)
     assert r["list_date"]<r["delist_date"] and str(s.bars[-1].day)<=r["delist_date"]
     print(json.dumps({"security":r,"raw_bars":len(s.bars),"hfq_bars":len(a.bars),"last":str(s.bars[-1].day)},ensure_ascii=False))
+elif kind=="workspace":
+    from tempfile import TemporaryDirectory
+    from alphastock.workspace import Workspace
+    from alphastock.p1data import bse_listing
+    with TemporaryDirectory() as root:
+        w=Workspace(root)
+        args={"provider":"baostock","ticker":"600519.SH","basis":"raw","start":"2024-01-02","as_of":"2024-01-31"}
+        first=w.dispatch("fetch_daily",args)
+        second=w.dispatch("fetch_daily",args)
+        assert first["activated"] and first["coverage"]["coverage"]==1 and not first["cache_hit"]
+        assert second["cache_hit"] and first["input_digest"]==second["input_digest"]
+        out=w.dispatch("sina-adjust",{"ticker":"600519.SH","basis":"qfq"})
+        assert len([r for r in out if r["basis"]=="qfq"])==1
+        print(json.dumps({"coverage":first["coverage"],"second_cache_hit":second["cache_hit"],"catalog":out},ensure_ascii=False))
+    board=bse_listing()
+    print(json.dumps({"bse_current_count":len(board["rows"]),"observed_at":board["observed_at"],"scope":board["scope"]},ensure_ascii=False))
 else:raise ValueError(kind)
