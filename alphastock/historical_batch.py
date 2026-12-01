@@ -15,11 +15,13 @@ from .workspace import restore
 from .baostock_session import BaoStockSession
 
 class HistoricalBatch:
-    def __init__(self,root,manifest,session=None,log=print):
+    def __init__(self,root,manifest,session=None,log=print,offline=False):
         self.root=Path(root).resolve();self.root.mkdir(parents=True,exist_ok=True)
         self.path=self.root/"historical.sqlite3"
         self.manifest=evidence.canonical(manifest);self.log=log
-        self.session=session or BaoStockSession(log=log);self.owned=session is None
+        self.offline=offline
+        if offline and not self.path.is_file():raise ValueError("没有已冻结的本地历史研究快照")
+        self.session=session if offline else session or BaoStockSession(log=log);self.owned=session is None and not offline
         with closing(evidence.connect(self.path)) as db:
             db.execute("CREATE TABLE IF NOT EXISTS batch_manifest(id INTEGER PRIMARY KEY CHECK(id=1),body TEXT NOT NULL)")
             db.execute("CREATE TABLE IF NOT EXISTS batch_items(key TEXT PRIMARY KEY,query TEXT NOT NULL,digest TEXT NOT NULL REFERENCES evidence(digest),fetched_at TEXT NOT NULL)")
@@ -39,6 +41,7 @@ class HistoricalBatch:
                 item=evidence.load(db,old[1])
                 if item["kind"]!="batch_response":raise ValueError("断点证据类型不一致")
                 validate(item["value"]);return item["value"]
+            if self.offline:raise ValueError("冻结研究快照缺少请求："+body)
             value=loader();validate(value)
             ident=evidence.store(db,"batch_response",value)
             with db:

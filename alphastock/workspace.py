@@ -177,6 +177,25 @@ class Workspace:
             if name=="rotation":
                 from .events import rotation
                 return rotation(a["sectors"],a["as_of"])
+            if name=="model-cost-benchmark":
+                if not self.config["cne_url"]:raise ValueError("启动时尚未配置提供真实限价及公司行动的CNEquity数据湖")
+                from .model_registry import load
+                from .p5_cost import evaluate_lake
+                with closing(evidence.connect(self.path)) as db:
+                    receipt=journal.detail(db,a["model_run_id"])
+                    if receipt["action"]!="model-tournament" or receipt["status"]!="completed":raise ValueError("需要已完成的模型选型档案")
+                    ident=receipt["result"]["model_id"];model,report=load(self.root,ident)
+                    member_id=receipt["request"]["arguments"].get("membership_run_id")
+                    if not member_id:raise ValueError("固定股票池模型没有可核验的历史成分档案")
+                    members=journal.detail(db,member_id)
+                    cal=journal.detail(db,a["calendar_run_id"])
+                    if members["action"]!="historical-universe" or members["status"]!="completed" or cal["action"]!="trading-calendar" or cal["status"]!="completed":
+                        raise ValueError("历史成分或交易日历研究回执无效")
+                    inputs=receipt["request"]["input_series"]
+                    universe=[restore(evidence.load(db,x["digest"])["value"]) for x in inputs if x["basis"]=="hfq" and x["symbol"] in report["input_digests"]]
+                client=CNEquity(self.config["cne_url"],os.environ.get("CNE_TOKEN"))
+                result=evaluate_lake(client,model,report,universe,members["result"]["snapshots"],cal["result"],**a.get("parameters",{}))
+                return {"model_id":ident,"model_run_id":a["model_run_id"],"evaluation":result}
             if name=="models":
                 from .model_registry import catalog
                 return catalog(self.root)

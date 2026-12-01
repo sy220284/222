@@ -69,7 +69,7 @@ def dated_dataset(universe,horizon,snapshots,bounds,coverage_min=.9,factor_specs
 
 def cost_benchmark(model,universe,raw,snapshots,calibration_end,test_end,calendar,
                    *,coverage_min=.9,top_k=5,capital=1000000,commission=.0003,
-                   slippage=.001,participation=None,actions=None,factor_specs=()):
+                   slippage=.001,participation=None,actions=None,factor_specs=(),execution_adjusted=None,transfer=None):
     """Same close-time pool, next-open execution, same cost and rules."""
     if type(top_k) is not int or not 1<=top_k<=100 or not 0<coverage_min<=1:
         raise ValueError("组合规模或覆盖门槛无效")
@@ -99,7 +99,7 @@ def cost_benchmark(model,universe,raw,snapshots,calibration_end,test_end,calenda
         scores.append({"day":str(d),"available":len(rows),"expected":len(members[d]),
                        "selected":chosen,"scores":[{"symbol":r["symbol"],"score":p} for r,p in rank]})
     names=set().union(*(set(w) for w in baseline.values()))
-    adjusted={s.ticker:s for s in universe}
+    adjusted={s.ticker:s for s in universe} if execution_adjusted is None else execution_adjusted
     needed=[d for d in sessions if d>=dates[0]]
     if not names<=set(raw) or not names<=set(adjusted):
         raise ValueError("缺少原始价或后复权配对："+",".join(sorted(names-(set(raw)&set(adjusted)))))
@@ -124,7 +124,7 @@ def cost_benchmark(model,universe,raw,snapshots,calibration_end,test_end,calenda
     if actions and not set(actions)<=names:
         raise ValueError("公司行动证券不属于评价股票池")
     args=dict(capital=capital,commission=commission,slippage=slippage,
-              participation=participation,actions=actions)
+              participation=participation,actions=actions,transfer=transfer)
     strategy=rebalance(rr,aa,target,**args)
     control=rebalance(rr,aa,baseline,**args)
     return {"scope":"历史指数样本、期末市值估值；真实行情模拟成交",
@@ -136,3 +136,24 @@ def cost_benchmark(model,universe,raw,snapshots,calibration_end,test_end,calenda
                         "raw_digests":{t:digest(series_payload(s)) for t,s in rr.items()},
                         "adjusted_digests":{t:digest(series_payload(s)) for t,s in aa.items()}},
             "production_allowed":False}
+
+def frozen_inputs(universe,snapshots,report):
+    """Never refit or change the test roster when cost evidence arrives later."""
+    coverage=report.get("coverage",{})
+    if coverage.get("mode")!="dated_index_membership" or coverage.get("membership_digest")!=digest(snapshots):
+        raise ValueError("历史成分与冻结模型档案不一致")
+    if len({s.ticker for s in universe})!=len(universe) or {s.ticker:digest(series_payload(s)) for s in universe}!=report["input_digests"]:
+        raise ValueError("训练行情与冻结模型输入摘要不一致")
+    end=date.fromisoformat(report["split"]["test_end"])
+    begin=date.fromisoformat(report["split"]["valid_end"])
+    members=membership_map(snapshots)
+    dates=sorted(d for d in members if begin<d<=end)
+    rows=decision_rows(universe,members,report.get("factor_specs",[]))
+    if len(dates)<2:raise ValueError("冻结模型成本检验日期不足")
+    names=set()
+    for day in dates:
+        observed=rows.get(day,[])
+        if len(observed)<3 or len(observed)/len(members[day])<coverage["minimum"]:
+            raise ValueError("冻结模型决策日覆盖不足："+str(day))
+        names.update(r["symbol"] for r in observed)
+    return begin,end,dates[0],sorted(names)

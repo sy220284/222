@@ -13,8 +13,8 @@ manifest={"provider":"BaoStock:0.9.4","index":"000016.SH","start":str(start),
           "bounds":[str(d) for d in bounds],"snapshots_per_period":12,
           "horizon":5,"coverage_min":.9,"factor_budget":40,"contract":"p5-dated-v2"}
 
-def run(root):
-    with HistoricalBatch(root,manifest,log=lambda s:print(s,flush=True)) as batch:
+def load_inputs(root,offline=False):
+    with HistoricalBatch(root,manifest,log=lambda s:print(s,flush=True),offline=offline) as batch:
         cal=batch.calendar(start,bounds[-1]);sessions=[date.fromisoformat(d) for d in cal["sessions"]]
         windows=[(date(2022,1,1),bounds[0]),(date(2023,1,1),bounds[1]),
                  (date(2024,1,1),bounds[2]),(date(2026,1,1),bounds[3])]
@@ -33,9 +33,13 @@ def run(root):
             print(f"history {i}/{len(symbols)} {t}",flush=True)
             s=batch.series(t,"hfq",start,bounds[-1]);u.append(s)
             print(f"  rows={len(s.bars)} saved={batch.count()}",flush=True)
+    return cal,snapshots,u
+
+def run(root):
+    cal,snapshots,u=load_inputs(root)
     model,report=tournament(u,5,*bounds,snapshots=snapshots,coverage_min=.9,factor_budget=40)
     ident=register(Path(root)/"models",model,report)
-    result={"model_id":ident,"index":"000016.SH","symbols":len(symbols),
+    result={"model_id":ident,"index":"000016.SH","symbols":len(u),
             "bars":sum(len(s.bars) for s in u),"snapshots":len(snapshots),
             "split":report["split"],"coverage":report["coverage"],"selection":report["selection"],
             "test":report["test"],"admission":admission(report),"factors":report["factor_discovery"],

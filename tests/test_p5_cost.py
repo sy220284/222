@@ -1,0 +1,56 @@
+import unittest,tempfile
+from datetime import date,timedelta
+from dataclasses import replace
+from alphastock.domain import Bar,Series
+from alphastock.p5_cost import corporate_events,check_action_coverage,evaluate_lake
+from alphastock.p5_validation import frozen_inputs,digest
+from alphastock.evidence import series_payload
+from alphastock.historical_batch import HistoricalBatch
+from test_providers_learning import sample
+
+class Model:
+    def predict(self,x):return [row[0] for row in x]
+
+class TestP5Cost(unittest.TestCase):
+    def test_provider_evidence(self):
+        days=[date(2026,6,1)+timedelta(days=i) for i in range(5)]
+        t="600519.SH"
+        raw=Series(t,"raw",days[-1],"fixture",tuple(Bar(d,p,p,p,p,100000,False,p*1.1,p*.9) for d,p in zip(days,[10,10,9,9,9])))
+        adj=replace(raw,basis="hfq",bars=tuple(replace(b,open=10,high=10,low=10,close=10) for b in raw.bars))
+        row={"symbol":t,"source":"issuer fixture","ex_date":str(days[2]),"action_type":"cash_dividend","cash_dividend":1,
+             "payment_date":str(days[4]),"payment_source":"issuer fixture"}
+        p={"dataset":"corporate_actions","start":str(days[0]),"as_of":str(days[-1]),"rows":[row]}
+        events=corporate_events(p,t,days[0],days[-1]);check_action_coverage(raw,adj,events)
+        with self.assertRaises(ValueError):check_action_coverage(raw,adj,[])
+        with self.assertRaises(ValueError):corporate_events({**p,"rows":[{**row,"payment_source":None}]},t,days[0],days[-1])
+    def test_frozen_full_pool_cost_integration(self):
+        u=[sample("600519.SH"),sample("000001.SZ",2),sample("000858.SZ",4)]
+        names=[s.ticker for s in u];d=u[0].bars;begin=d[209].day;end=u[0].as_of
+        snaps=[{"index":"000300.SH","as_of":str(d[i].day),"effective_date":str(d[i].day),
+                "source":"fixture","members":names,"expected_count":len(names)} for i in (210,230)]
+        report={"coverage":{"mode":"dated_index_membership","membership_digest":digest(snaps),"minimum":1},
+                "input_digests":{s.ticker:digest(series_payload(s)) for s in u},
+                "split":{"valid_end":str(begin),"test_end":str(end),"test_samples":500},
+                "test":{"mae":.02,"baseline_mae":.03,"direction_accuracy":.6,"ic":.1,
+                        "interval_coverage":.9,"rank_ic":{"mean":.2,"dates":12}}}
+        class Client:
+            def __init__(self):self.calls=[]
+            def execution_pair(self,ticker,start,end):
+                self.calls.append(ticker);s=next(s for s in u if s.ticker==ticker)
+                adj=replace(s,bars=tuple(b for b in s.bars if start<=b.day<=end))
+                raw=replace(adj,basis="raw",source="CNEquity:daily_bars+trading_status+limit_prices",
+                            bars=tuple(replace(b,suspended=False,limit_up=b.high*1.1,limit_down=b.low*.9) for b in adj.bars))
+                return raw,adj
+            def dataset(self,name,tickers,start,end):
+                return {"dataset":name,"start":str(start),"as_of":str(end),"rows":[]}
+        c=Client();cal={"source":"fixture","sessions":[str(b.day) for b in d[210:]]}
+        r=evaluate_lake(c,Model(),report,u,snaps,cal,top_k=1)
+        self.assertEqual(set(c.calls),set(names))
+        self.assertEqual(r["decision_dates"],2)
+        self.assertEqual(r["execution_evidence"]["symbols"],sorted(names))
+        self.assertTrue(r["strategy"]["orders"])
+        with self.assertRaises(ValueError):frozen_inputs([replace(u[0],source="changed"),*u[1:]],snaps,report)
+        with self.assertRaises(ValueError):frozen_inputs(u,snaps[:1],report)
+    def test_offline_no_new_requests(self):
+        with tempfile.TemporaryDirectory() as root:
+            with self.assertRaises(ValueError):HistoricalBatch(root,{},offline=True)
