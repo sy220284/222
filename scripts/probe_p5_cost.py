@@ -1,5 +1,7 @@
 """Evaluate the already frozen P5 model from its local checkpoint, never retrain."""
 import argparse,json,os
+from contextlib import closing
+from alphastock import evidence
 from pathlib import Path
 from alphastock.data import CNEquity
 from alphastock.model_registry import load
@@ -15,7 +17,9 @@ def main():
     old=json.loads((root/"report.json").read_text())
     model,report=load(root/"models",old["model_id"])
     calendar,snapshots,universe=load_inputs(root,offline=True)
-    result=evaluate_lake(CNEquity(url,os.environ.get("CNE_TOKEN")),model,report,universe,snapshots,calendar)
+    def archive(value):
+        with closing(evidence.connect(root/"cost-evidence.sqlite3")) as db:return evidence.store(db,"p5_execution_evidence",value)
+    result=evaluate_lake(CNEquity(url,os.environ.get("CNE_TOKEN")),model,report,universe,snapshots,calendar,archive=archive)
     result={"model_id":old["model_id"],"evaluation":result}
     (root/"cost-report.json").write_text(json.dumps(result,ensure_ascii=False,allow_nan=False),encoding="utf-8")
     e=result["evaluation"]

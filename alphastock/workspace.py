@@ -194,7 +194,9 @@ class Workspace:
                     inputs=receipt["request"]["input_series"]
                     universe=[restore(evidence.load(db,x["digest"])["value"]) for x in inputs if x["basis"]=="hfq" and x["symbol"] in report["input_digests"]]
                 client=CNEquity(self.config["cne_url"],os.environ.get("CNE_TOKEN"))
-                result=evaluate_lake(client,model,report,universe,members["result"]["snapshots"],cal["result"],**a.get("parameters",{}))
+                def archive(value):
+                    with closing(evidence.connect(self.path)) as db:return evidence.store(db,"p5_execution_evidence",value)
+                result=evaluate_lake(client,model,report,universe,members["result"]["snapshots"],cal["result"],archive=archive,**a.get("parameters",{}))
                 return {"model_id":ident,"model_run_id":a["model_run_id"],"evaluation":result}
             if name=="models":
                 from .model_registry import catalog

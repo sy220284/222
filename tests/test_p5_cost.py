@@ -44,7 +44,12 @@ class TestP5Cost(unittest.TestCase):
             def dataset(self,name,tickers,start,end):
                 return {"dataset":name,"start":str(start),"as_of":str(end),"rows":[]}
         c=Client();cal={"source":"fixture","sessions":[str(b.day) for b in d[210:]]}
-        r=evaluate_lake(c,Model(),report,u,snaps,cal,top_k=1)
+        archived=[]
+        def archive(value):
+            archived.append(value);return digest(value)
+        r=evaluate_lake(c,Model(),report,u,snaps,cal,top_k=1,archive=archive)
+        self.assertEqual(len(archived),len(names))
+        self.assertTrue(r["execution_evidence"]["archived"])
         self.assertEqual(set(c.calls),set(names))
         self.assertEqual(r["decision_dates"],2)
         self.assertEqual(r["execution_evidence"]["symbols"],sorted(names))

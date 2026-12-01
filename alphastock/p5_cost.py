@@ -60,7 +60,7 @@ def check_action_coverage(raw,adjusted,events):
             if ref<=0 or abs(ratio/(prev.close/ref)-1)>.002:
                 raise ValueError("公司行动金额/比例与复权因子不一致："+raw.ticker+" "+str(b.day))
 
-def evaluate_lake(client,model,report,universe,snapshots,calendar,*,top_k=5,capital=1000000,commission=.0003,slippage=.001):
+def evaluate_lake(client,model,report,universe,snapshots,calendar,*,top_k=5,capital=1000000,commission=.0003,slippage=.001,archive=None):
     begin,end,start,names=frozen_inputs(universe,snapshots,report)
     raw={};adjusted={};actions={};source_evidence={}
     for t in names:
@@ -72,12 +72,14 @@ def evaluate_lake(client,model,report,universe,snapshots,calendar,*,top_k=5,capi
         ev=corporate_events(payload,t,start,end)
         check_action_coverage(r,a,ev)
         raw[t]=r;adjusted[t]=a;actions[t]=ev
-        source_evidence[t]={"corporate_actions":payload,"corporate_actions_digest":digest(payload),
+        source_evidence[t]={"corporate_actions_digest":digest(payload),
                             "raw_digest":digest(series_payload(r)),"adjusted_digest":digest(series_payload(a))}
+        if archive is not None:
+            source_evidence[t]["archive_id"]=archive({"symbol":t,"raw":series_payload(r),"adjusted":series_payload(a),"corporate_actions":payload})
     result=cost_benchmark(model,universe,raw,snapshots,begin,end,calendar,coverage_min=report["coverage"]["minimum"],
                           top_k=top_k,capital=capital,commission=commission,slippage=slippage,
                           actions=actions,factor_specs=report.get("factor_specs",[]),execution_adjusted=adjusted)
     result["execution_evidence"]={"source":"CNEquity","symbols":names,"inputs":source_evidence,
-                                  "scope":"真实日线/限价/交易状态/公司行动，次日开盘模拟；无开盘容量限制，佣金与滑点为研究参数，未扣个人红利税"}
+                                  "archived":archive is not None,"scope":"真实日线/限价/交易状态/公司行动，次日开盘模拟；无开盘容量限制，佣金与滑点为研究参数，未扣个人红利税"}
     result["model_admission_after_cost"]=admission({**report,"cost_benchmark":result})
     return result
