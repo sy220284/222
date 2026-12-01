@@ -17,13 +17,16 @@
     {
       "repo": "ZhuLinsen/daily_stock_analysis",
       "license": "MIT",
-      "mode": "independent_method",
-      "runtime": null,
-      "review_sha": null,
-      "local": "alphastock/analysis.py",
-      "vendored_files": [],
+      "mode": "vendored_source",
+      "runtime": "ff704a7e28b85d27172b851527d3f75f681d1ef8",
+      "review_sha": "ff704a7e28b85d27172b851527d3f75f681d1ef8",
+      "local": "alphastock/technical.py; alphastock/analysis.py",
+      "vendored_files": [
+        "alphastock/vendor/dsa_quant_factors.py"
+      ],
       "redistribution": "blocked_pending_review",
-      "note": "独立实现同类功能，未批准复制源码；完整功能对照仍待对应阶段"
+      "note": "直接移植 src/quant_factors.py，外层统一预热、缺失、单位及数据来源，不修改原公式",
+      "license_file": "alphastock/vendor/LICENSE.daily_stock_analysis"
     },
     {
       "repo": "shy3130/tick-stock-panel",
@@ -437,7 +440,8 @@
       "name": "pandas",
       "groups": [
         "data",
-        "qlib"
+        "qlib",
+        "technical"
       ],
       "spec": "pandas>=2.2,<4",
       "license": "BSD-3-Clause",
@@ -448,7 +452,8 @@
     {
       "name": "numpy",
       "groups": [
-        "rl"
+        "rl",
+        "technical"
       ],
       "spec": "numpy>=1.26,<3",
       "license": "BSD-3-Clause",

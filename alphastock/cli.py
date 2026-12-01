@@ -7,7 +7,7 @@ from .provenance import loads,load,runtime_identity
 
 def main():
     p=argparse.ArgumentParser(prog="alphastock")
-    p.add_argument("action",choices=["analyze","backtest","screen","walkforward","portfolio","web","mcp","alphasift","forecast","record","evaluate","predictions","market","fundamentals","vibe","vibe-config","quotes","flows","sectors","train","snapshot","kronos","fingpt","research","minute-replay","factor-research","chip","dragon-tiger","announcements","news","concepts","members","breadth","market-session","workspace-action","runtime-info"])
+    p.add_argument("action",choices=["analyze","technical","backtest","screen","walkforward","portfolio","web","mcp","alphasift","forecast","record","evaluate","predictions","market","fundamentals","vibe","vibe-config","quotes","flows","sectors","train","snapshot","kronos","fingpt","research","minute-replay","factor-research","chip","dragon-tiger","announcements","news","concepts","members","breadth","market-session","workspace-action","runtime-info"])
     p.add_argument("--symbol");p.add_argument("--as-of",type=date.fromisoformat)
     p.add_argument("--basis",choices=["raw","qfq","hfq"])
     src=p.add_mutually_exclusive_group();src.add_argument("--csv");src.add_argument("--cne-url");src.add_argument("--baostock",action="store_true");src.add_argument("--akshare",action="store_true")
@@ -140,6 +140,7 @@ def main():
         else:
             if not a.symbol: p.error("需要 --symbol")
             if a.action=="analyze": result=w.analyze(a.symbol,benchmark=a.benchmark,sector=a.sector)
+            elif a.action=="technical": result=w.technical(a.symbol)
             elif a.action=="backtest": result=w.backtest(a.symbol,short=a.short,long=a.long)
             elif a.action=="walkforward": result=w.walkforward(a.symbol,train=a.train,test=a.test)
             elif a.action=="forecast": result=w.forecast(a.symbol,horizon=a.horizon)

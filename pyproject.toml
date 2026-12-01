@@ -19,6 +19,7 @@ include = ["alphastock*"]
 alphastock = ["static/*", "vendor/LICENSE.*", "vendor/seeds/*.json"]
 
 [project.optional-dependencies]
+technical = ["numpy>=1.26,<3", "pandas>=2.2,<4"]
 data = ["akshare==1.20.70", "baostock==0.9.4", "requests>=2.32,<3", "pandas>=2.2,<4"]
 quant = ["lightgbm==4.7.0", "scikit-learn==1.9.1"]
 vibe = ["vibe-trading-ai==0.1.19", "mcp==1.30.0"]

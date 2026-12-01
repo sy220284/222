@@ -31,6 +31,11 @@ class Workbench:
         out["multi_scale"]=analyze_scales(s,b,self._benchmark(sector,s.as_of.isoformat()) if sector else None)
         out["chart"]=[{"day":v.day.isoformat(),"open":v.open,"high":v.high,"low":v.low,"close":v.close,"volume":v.volume} for v in s.bars]
         return out
+    def technical(self,ticker,as_of=None):
+        from .technical import technical_snapshot
+        s=self._get(ticker,as_of)
+        raw=self.raw.get(s.ticker)
+        return technical_snapshot(s,raw.prefix(s.as_of) if raw is not None else None)
     def screen(self,as_of=None,limit=20):
         return screen([self._get(t,as_of) for t in self.adjusted],limit)
     def _pair(self,ticker,as_of):
@@ -52,7 +57,7 @@ class Workbench:
         return historical_distribution(self._get(ticker,as_of),horizon)
     def dispatch(self,name,arguments):
         # No arbitrary methods, file paths, subprocesses or order submission.
-        methods={"catalog":self.catalog,"analyze":self.analyze,"screen":self.screen,"backtest":self.backtest,
+        methods={"catalog":self.catalog,"analyze":self.analyze,"technical":self.technical,"screen":self.screen,"backtest":self.backtest,
                  "walkforward":self.walkforward,"portfolio":self.portfolio,"forecast":self.forecast}
         if name not in methods: raise ValueError("未知或未授权工具")
         return methods[name](**arguments)
