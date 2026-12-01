@@ -1,0 +1,526 @@
+{
+  "schema_version": 1,
+  "scope": "research_only",
+  "release_allowed": false,
+  "upstream": [
+    {
+      "repo": "HKUDS/Vibe-Trading",
+      "license": "MIT",
+      "mode": "package_runtime",
+      "runtime": "vibe-trading-ai==0.1.19",
+      "review_sha": "93e85147e242a2d076e5dfba017aa456c77246ba",
+      "local": "alphastock/vibe.py",
+      "vendored_files": [],
+      "redistribution": "blocked_pending_review",
+      "note": "包版本为已测运行制品；review_sha 是审查时上游快照，未证明发布包来自该提交"
+    },
+    {
+      "repo": "ZhuLinsen/daily_stock_analysis",
+      "license": "MIT",
+      "mode": "independent_method",
+      "runtime": null,
+      "review_sha": null,
+      "local": "alphastock/analysis.py",
+      "vendored_files": [],
+      "redistribution": "blocked_pending_review",
+      "note": "独立实现同类功能，未批准复制源码；完整功能对照仍待对应阶段"
+    },
+    {
+      "repo": "shy3130/tick-stock-panel",
+      "license": "mixed; file-level review required",
+      "mode": "independent_method",
+      "runtime": null,
+      "review_sha": null,
+      "local": "alphastock/factors.py; alphastock/minute.py",
+      "vendored_files": [],
+      "redistribution": "blocked_pending_review",
+      "note": "独立实现同类功能，未批准复制源码；完整功能对照仍待对应阶段"
+    },
+    {
+      "repo": "hsliuping/TradingAgents-CN",
+      "license": "Apache-2.0 core / proprietary app per plan",
+      "mode": "independent_method",
+      "runtime": null,
+      "review_sha": null,
+      "local": "alphastock/research.py",
+      "vendored_files": [],
+      "redistribution": "blocked_pending_review",
+      "note": "独立实现同类功能，未批准复制源码；完整功能对照仍待对应阶段"
+    },
+    {
+      "repo": "ArvinLovegood/go-stock",
+      "license": "GPL-3.0 per plan",
+      "mode": "independent_method",
+      "runtime": null,
+      "review_sha": null,
+      "local": "alphastock/analysis.py",
+      "vendored_files": [],
+      "redistribution": "blocked_pending_review",
+      "note": "独立实现同类功能，未批准复制源码；完整功能对照仍待对应阶段"
+    },
+    {
+      "repo": "qusong0627/QuantMind",
+      "license": "AGPL-3.0 per plan",
+      "mode": "independent_method",
+      "runtime": null,
+      "review_sha": null,
+      "local": "alphastock/learning.py",
+      "vendored_files": [],
+      "redistribution": "blocked_pending_review",
+      "note": "独立实现同类功能，未批准复制源码；完整功能对照仍待对应阶段"
+    },
+    {
+      "repo": "simonlin1212/Vibe-Research",
+      "license": "MIT per plan",
+      "mode": "independent_method",
+      "runtime": null,
+      "review_sha": null,
+      "local": "alphastock/events.py",
+      "vendored_files": [],
+      "redistribution": "blocked_pending_review",
+      "note": "独立实现同类功能，未批准复制源码；完整功能对照仍待对应阶段"
+    },
+    {
+      "repo": "simonlin1212/TradingAgents-astock",
+      "license": "Apache-2.0 per plan",
+      "mode": "independent_method",
+      "runtime": null,
+      "review_sha": null,
+      "local": "alphastock/marketdata.py",
+      "vendored_files": [],
+      "redistribution": "blocked_pending_review",
+      "note": "独立实现同类功能，未批准复制源码；完整功能对照仍待对应阶段"
+    },
+    {
+      "repo": "simonlin1212/vibe-astock",
+      "license": "Apache-2.0 per plan",
+      "mode": "independent_method",
+      "runtime": null,
+      "review_sha": null,
+      "local": "alphastock/market.py",
+      "vendored_files": [],
+      "redistribution": "blocked_pending_review",
+      "note": "独立实现同类功能，未批准复制源码；完整功能对照仍待对应阶段"
+    },
+    {
+      "repo": "ZhuLinsen/alphasift",
+      "license": "Apache-2.0",
+      "mode": "package_runtime",
+      "runtime": "alphasift==0.3.2",
+      "review_sha": "53e5cd94b0ea66c06fdb471a5046e2dc0e21d19a",
+      "local": "alphastock/integrations.py",
+      "vendored_files": [],
+      "redistribution": "blocked_pending_review",
+      "note": "包版本为已测运行制品；review_sha 是审查时上游快照，未证明发布包来自该提交"
+    },
+    {
+      "repo": "jundizhou/easy-stock",
+      "license": "non-commercial per plan",
+      "mode": "independent_method",
+      "runtime": null,
+      "review_sha": null,
+      "local": "alphastock/marketdata.py",
+      "vendored_files": [],
+      "redistribution": "blocked_pending_review",
+      "note": "独立实现同类功能，未批准复制源码；完整功能对照仍待对应阶段"
+    },
+    {
+      "repo": "oficcejo/aiagents-stock",
+      "license": "unverified",
+      "mode": "independent_method",
+      "runtime": null,
+      "review_sha": null,
+      "local": "alphastock/events.py",
+      "vendored_files": [],
+      "redistribution": "blocked_pending_review",
+      "note": "独立实现同类功能，未批准复制源码；完整功能对照仍待对应阶段"
+    },
+    {
+      "repo": "KylinMountain/TradingAgents-AShare",
+      "license": "unverified",
+      "mode": "independent_method",
+      "runtime": null,
+      "review_sha": null,
+      "local": "alphastock/providers.py",
+      "vendored_files": [],
+      "redistribution": "blocked_pending_review",
+      "note": "独立实现同类功能，未批准复制源码；完整功能对照仍待对应阶段"
+    },
+    {
+      "repo": "HuaYaoAI/FinGenius",
+      "license": "GPL-3.0 per plan",
+      "mode": "independent_method",
+      "runtime": null,
+      "review_sha": null,
+      "local": "alphastock/marketdata.py",
+      "vendored_files": [],
+      "redistribution": "blocked_pending_review",
+      "note": "独立实现同类功能，未批准复制源码；完整功能对照仍待对应阶段"
+    },
+    {
+      "repo": "microsoft/qlib",
+      "license": "MIT",
+      "mode": "package_runtime",
+      "runtime": "pyqlib==0.9.7",
+      "review_sha": "54355232463878d2eebb91fe0ee5fa7fa1f5976c",
+      "local": "alphastock/qlib_runtime.py",
+      "vendored_files": [],
+      "redistribution": "blocked_pending_review",
+      "note": "包版本为已测运行制品；review_sha 是审查时上游快照，未证明发布包来自该提交"
+    },
+    {
+      "repo": "shiyu-coder/Kronos",
+      "license": "MIT",
+      "mode": "pinned_checkout",
+      "runtime": "67b630e67f6a18c9e9be918d9b4337c960db1e9a",
+      "review_sha": "67b630e67f6a18c9e9be918d9b4337c960db1e9a",
+      "local": "alphastock/model_runtime.py",
+      "vendored_files": [],
+      "redistribution": "blocked_pending_review",
+      "note": "使用固定外部源码或服务接口；数据及模型授权单独核验"
+    },
+    {
+      "repo": "microsoft/RD-Agent",
+      "license": "MIT per plan",
+      "mode": "independent_method",
+      "runtime": null,
+      "review_sha": "484776c211e4fbbeef03e0ec00d6bbee7362a4f4",
+      "local": "alphastock/factor_lab.py",
+      "vendored_files": [],
+      "redistribution": "blocked_pending_review",
+      "note": "独立实现同类功能，未批准复制源码；完整功能对照仍待对应阶段"
+    },
+    {
+      "repo": "TauricResearch/TradingAgents",
+      "license": "Apache-2.0 per plan",
+      "mode": "independent_method",
+      "runtime": null,
+      "review_sha": null,
+      "local": "alphastock/research.py",
+      "vendored_files": [],
+      "redistribution": "blocked_pending_review",
+      "note": "独立实现同类功能，未批准复制源码；完整功能对照仍待对应阶段"
+    },
+    {
+      "repo": "AI4Finance-Foundation/FinGPT",
+      "license": "MIT code; weights separate",
+      "mode": "external_unverified",
+      "runtime": null,
+      "review_sha": "464916bdf91afaaecb5a504aee1b2a66bc444653",
+      "local": "alphastock/model_runtime.py",
+      "vendored_files": [],
+      "redistribution": "blocked_pending_review",
+      "note": "原生接入/权重未验收；仅受控研究接口，禁止打包分发"
+    },
+    {
+      "repo": "AI4Finance-Foundation/FinRL",
+      "license": "MIT",
+      "mode": "external_unverified",
+      "runtime": null,
+      "review_sha": "d08e638dc7cafd374a631d48573ad354b37687ad",
+      "local": "alphastock/rl.py",
+      "vendored_files": [],
+      "redistribution": "blocked_pending_review",
+      "note": "原生接入/权重未验收；仅受控研究接口，禁止打包分发"
+    },
+    {
+      "repo": "UFund-Me/Qbot",
+      "license": "file-level review required",
+      "mode": "independent_method",
+      "runtime": null,
+      "review_sha": null,
+      "local": "alphastock/backtest.py",
+      "vendored_files": [],
+      "redistribution": "blocked_pending_review",
+      "note": "独立实现同类功能，未批准复制源码；完整功能对照仍待对应阶段"
+    },
+    {
+      "repo": "simonlin1212/a-stock-data",
+      "license": "Apache-2.0 per plan",
+      "mode": "independent_method",
+      "runtime": null,
+      "review_sha": null,
+      "local": "alphastock/providers.py",
+      "vendored_files": [],
+      "redistribution": "blocked_pending_review",
+      "note": "独立实现同类功能，未批准复制源码；完整功能对照仍待对应阶段"
+    },
+    {
+      "repo": "rootSunc/CNEquity",
+      "license": "Apache-2.0",
+      "mode": "pinned_service",
+      "runtime": "871b5bfd6895068757a33d4fd55408386d058ae4",
+      "review_sha": "871b5bfd6895068757a33d4fd55408386d058ae4",
+      "local": "alphastock/data.py",
+      "vendored_files": [],
+      "redistribution": "blocked_pending_review",
+      "note": "使用固定外部源码或服务接口；数据及模型授权单独核验"
+    }
+  ],
+  "dependencies": [
+    {
+      "name": "setuptools",
+      "groups": [
+        "build"
+      ],
+      "spec": "setuptools>=68",
+      "license": "MIT",
+      "source": "https://github.com/pypa/setuptools",
+      "tested": null,
+      "redistribution": "blocked_pending_review"
+    },
+    {
+      "name": "akshare",
+      "groups": [
+        "data"
+      ],
+      "spec": "akshare==1.20.70",
+      "license": "MIT",
+      "source": "https://github.com/akfamily/akshare",
+      "tested": "1.20.70",
+      "redistribution": "blocked_pending_review"
+    },
+    {
+      "name": "baostock",
+      "groups": [
+        "data"
+      ],
+      "spec": "baostock==0.9.4",
+      "license": "BSD-3-Clause (distribution review pending)",
+      "source": "https://pypi.org/project/baostock/",
+      "tested": "0.9.4",
+      "redistribution": "blocked_pending_review"
+    },
+    {
+      "name": "lightgbm",
+      "groups": [
+        "quant",
+        "qlib"
+      ],
+      "spec": "lightgbm==4.7.0",
+      "license": "MIT",
+      "source": "https://github.com/microsoft/LightGBM",
+      "tested": "4.7.0",
+      "redistribution": "blocked_pending_review"
+    },
+    {
+      "name": "scikit-learn",
+      "groups": [
+        "quant"
+      ],
+      "spec": "scikit-learn==1.9.1",
+      "license": "BSD-3-Clause",
+      "source": "https://github.com/scikit-learn/scikit-learn",
+      "tested": "1.9.1",
+      "redistribution": "blocked_pending_review"
+    },
+    {
+      "name": "vibe-trading-ai",
+      "groups": [
+        "vibe"
+      ],
+      "spec": "vibe-trading-ai==0.1.19",
+      "license": "MIT",
+      "source": "https://github.com/HKUDS/Vibe-Trading",
+      "tested": "0.1.19",
+      "redistribution": "blocked_pending_review"
+    },
+    {
+      "name": "mcp",
+      "groups": [
+        "vibe"
+      ],
+      "spec": "mcp==1.30.0",
+      "license": "MIT",
+      "source": "https://github.com/modelcontextprotocol/python-sdk",
+      "tested": "1.30.0",
+      "redistribution": "blocked_pending_review"
+    },
+    {
+      "name": "alphasift",
+      "groups": [
+        "screen"
+      ],
+      "spec": "alphasift==0.3.2",
+      "license": "Apache-2.0",
+      "source": "https://github.com/ZhuLinsen/alphasift",
+      "tested": "0.3.2",
+      "redistribution": "blocked_pending_review"
+    },
+    {
+      "name": "pyqlib",
+      "groups": [
+        "qlib"
+      ],
+      "spec": "pyqlib==0.9.7",
+      "license": "MIT",
+      "source": "https://github.com/microsoft/qlib",
+      "tested": "0.9.7",
+      "redistribution": "blocked_pending_review"
+    },
+    {
+      "name": "transformers",
+      "groups": [
+        "nlp"
+      ],
+      "spec": "transformers>=4.51,<5",
+      "license": "Apache-2.0",
+      "source": "https://github.com/huggingface/transformers",
+      "tested": null,
+      "redistribution": "blocked_pending_review"
+    },
+    {
+      "name": "torch",
+      "groups": [
+        "nlp"
+      ],
+      "spec": "torch>=2.6",
+      "license": "BSD-3-Clause",
+      "source": "https://github.com/pytorch/pytorch",
+      "tested": "2.15.0+cpu (PPO/Kronos only)",
+      "redistribution": "blocked_pending_review"
+    },
+    {
+      "name": "safetensors",
+      "groups": [
+        "nlp"
+      ],
+      "spec": "safetensors>=0.6",
+      "license": "Apache-2.0",
+      "source": "https://github.com/huggingface/safetensors",
+      "tested": "0.6.2 (Kronos only)",
+      "redistribution": "blocked_pending_review"
+    },
+    {
+      "name": "gymnasium",
+      "groups": [
+        "rl"
+      ],
+      "spec": "gymnasium==1.4.0",
+      "license": "MIT",
+      "source": "https://github.com/Farama-Foundation/Gymnasium",
+      "tested": "1.4.0",
+      "redistribution": "blocked_pending_review"
+    },
+    {
+      "name": "stable-baselines3",
+      "groups": [
+        "rl"
+      ],
+      "spec": "stable-baselines3==2.9.2",
+      "license": "MIT",
+      "source": "https://github.com/DLR-RM/stable-baselines3",
+      "tested": "2.9.2",
+      "redistribution": "blocked_pending_review"
+    },
+    {
+      "name": "requests",
+      "groups": [
+        "data"
+      ],
+      "spec": "requests>=2.32,<3",
+      "license": "Apache-2.0",
+      "source": "https://github.com/psf/requests",
+      "tested": "2.34.2",
+      "redistribution": "blocked_pending_review"
+    },
+    {
+      "name": "pandas",
+      "groups": [
+        "qlib"
+      ],
+      "spec": "pandas>=2.2,<4",
+      "license": "BSD-3-Clause",
+      "source": "https://github.com/pandas-dev/pandas",
+      "tested": "3.1.2",
+      "redistribution": "blocked_pending_review"
+    },
+    {
+      "name": "numpy",
+      "groups": [
+        "rl"
+      ],
+      "spec": "numpy>=1.26,<3",
+      "license": "BSD-3-Clause",
+      "source": "https://github.com/numpy/numpy",
+      "tested": "2.4.6",
+      "redistribution": "blocked_pending_review"
+    }
+  ],
+  "external_runtime": [
+    {
+      "name": "CNEquity",
+      "revision": "871b5bfd6895068757a33d4fd55408386d058ae4",
+      "source": "https://github.com/rootSunc/CNEquity",
+      "license": "Apache-2.0"
+    },
+    {
+      "name": "Kronos",
+      "revision": "67b630e67f6a18c9e9be918d9b4337c960db1e9a",
+      "source": "https://github.com/shiyu-coder/Kronos",
+      "license": "MIT"
+    },
+    {
+      "name": "Kronos-small",
+      "revision": "901c26c1332695a2a8f243eb2f37243a37bea320",
+      "source": "https://huggingface.co/NeoQuasar/Kronos-small",
+      "license": "weights review pending; external research only"
+    },
+    {
+      "name": "Kronos-Tokenizer-base",
+      "revision": "409aada617f834f98d2008332ca154d930c9f72f",
+      "source": "https://huggingface.co/NeoQuasar/Kronos-Tokenizer-base",
+      "license": "weights review pending; external research only"
+    },
+    {
+      "name": "FinRL",
+      "revision": "d08e638dc7cafd374a631d48573ad354b37687ad",
+      "source": "https://github.com/AI4Finance-Foundation/FinRL",
+      "license": "MIT; native runtime unverified"
+    },
+    {
+      "name": "FinGPT",
+      "revision": null,
+      "source": "https://github.com/AI4Finance-Foundation/FinGPT",
+      "license": "local user-authorized weights only; unverified"
+    },
+    {
+      "name": "Playwright",
+      "revision": null,
+      "source": "https://github.com/microsoft/playwright-python",
+      "license": "Apache-2.0; CI-only; resolved versions recorded"
+    }
+  ],
+  "data_sources": [
+    {
+      "name": "BaoStock",
+      "scope": "research query",
+      "rights": "unverified redistribution"
+    },
+    {
+      "name": "Eastmoney via AKShare",
+      "scope": "research query",
+      "rights": "unverified redistribution"
+    },
+    {
+      "name": "CNINFO via AKShare",
+      "scope": "research query",
+      "rights": "unverified redistribution"
+    },
+    {
+      "name": "Sina calendar via AKShare",
+      "scope": "research query",
+      "rights": "unverified redistribution"
+    },
+    {
+      "name": "Vibe/AlphaSift/CNEquity upstream vendors",
+      "scope": "explicit upstream research call",
+      "rights": "underlying provider terms separate; unverified redistribution"
+    },
+    {
+      "name": "user CSV",
+      "scope": "user supplied",
+      "rights": "user responsible; not distributed"
+    }
+  ]
+}
