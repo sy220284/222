@@ -28,20 +28,25 @@ def rank_ic(rows,pred):
         if c is not None:out.append(c)
     return {"mean":mean(out) if out else None,"dates":len(out)}
 
-def tournament(universe,horizon,train_end,selection_end,calibration_end,test_end):
+def tournament(universe,horizon,train_end,selection_end,calibration_end,test_end,*,snapshots=None,coverage_min=.9):
     from lightgbm import LGBMRegressor
     from sklearn.linear_model import Ridge
     from sklearn.pipeline import make_pipeline
     from sklearn.preprocessing import StandardScaler
     if not train_end<selection_end<calibration_end<test_end or any(s.as_of<test_end for s in universe):raise ValueError("训练、选择、校准、最终测试日期须严格独立")
-    rows=dataset(universe,horizon)
-    segments=[[],[],[],[]]
-    for r in rows:
-        d,e=r["day"],r["label_end"]
-        if e<=train_end:segments[0].append(r)
-        elif train_end<d and e<=selection_end:segments[1].append(r)
-        elif selection_end<d and e<=calibration_end:segments[2].append(r)
-        elif calibration_end<d and e<=test_end:segments[3].append(r)
+    if snapshots is not None:
+        from .p5_validation import dated_dataset
+        segments,coverage=dated_dataset(universe,horizon,snapshots,(train_end,selection_end,calibration_end,test_end),coverage_min)
+    else:
+        rows=dataset(universe,horizon)
+        segments=[[],[],[],[]]
+        for r in rows:
+            d,e=r["day"],r["label_end"]
+            if e<=train_end:segments[0].append(r)
+            elif train_end<d and e<=selection_end:segments[1].append(r)
+            elif selection_end<d and e<=calibration_end:segments[2].append(r)
+            elif calibration_end<d and e<=test_end:segments[3].append(r)
+        coverage={"mode":"static_research_universe","warning":"固定股票池可能有幸存者偏差"}
     if min(map(len,segments))<20:raise ValueError("四个独立时间段各需至少20个样本")
     tr,select,cal,test=segments
     def xy(rows):return [r["x"] for r in rows],[r["y"] for r in rows]
@@ -70,5 +75,5 @@ def tournament(universe,horizon,train_end,selection_end,calibration_end,test_end
                            "train_samples":len(tr),"selection_samples":len(select),"calibration_samples":len(cal),"test_samples":len(test)},
                   "selection":{"winner":name,"winner_mae":score,"baseline_mae":base_selection,"beats_selection_baseline":score<base_selection,
                                "candidates":[{"name":n,"mae":v} for v,n,_,_ in ranking]},
-                  "test":metrics,"input_digests":{s.ticker:hashlib.sha256(canonical(series_payload(s)).encode()).hexdigest() for s in universe},
+                  "test":metrics,"coverage":coverage,"input_digests":{s.ticker:hashlib.sha256(canonical(series_payload(s)).encode()).hexdigest() for s in universe},
                   "limitations":["最终测试集未参与选型或区间校准","样本证券覆盖由数据证据决定；存在幸存者偏差风险","未验证实际交易成本后的收益"]}

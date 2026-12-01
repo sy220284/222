@@ -13,6 +13,11 @@ def admission(report):
     if t.get("ic") is None or t["ic"]<=0:reasons.append("独立测试相关性无正向证据")
     if t.get("interval_coverage",0)<.8:reasons.append("经验区间覆盖不足")
     if report["split"]["test_samples"]<200:reasons.append("独立测试样本不足")
+    if report.get("coverage",{}).get("mode")=="dated_index_membership":
+        rank=t.get("rank_ic",{})
+        if rank.get("mean") is None or rank["mean"]<=0 or rank.get("dates",0)<10:reasons.append("历史成分独立截面RankIC未通过")
+        costs=report.get("cost_benchmark")
+        if costs is not None and costs["net_excess_return"]<=0:reasons.append("成本后收益未超过同股票池等权基准")
     return {"status":"rejected" if reasons else "candidate_only","reasons":reasons,
             "production_allowed":False,"required":["历史成分及退市股覆盖证明","独立最终留出样本","交易成本后基准对比","人工审核"]}
 
