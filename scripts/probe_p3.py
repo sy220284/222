@@ -24,7 +24,7 @@ for t in ("600519.SH","000001.SZ","600036.SH","000858.SZ","600030.SH","300750.SZ
     if t in ("600519.SH","000858.SZ"):assert out["multi_scale"]["resonance_detail"]["sector"]["periods"]["day"]["samples"]==60
     r=calibrate(s,.05,20,split,10)
     v=validate_targets(s,.05,20)
-    row={"symbol":t,"bars":len(s.bars),"first":str(first),"calibration_events":r["calibration_events"],"test_events":r["test_events"],"tested":r["tested"],"test_coverage":r["test_coverage"],"test_mae_midpoint":r["test_mae_midpoint"],"geometric_statistics":v["statistics"],"market_resonance":out["multi_scale"]["resonance_detail"]["market"],"sector_resonance":out["multi_scale"]["resonance_detail"]["sector"]}
+    row={"symbol":t,"bars":len(s.bars),"first":str(first),"calibration_events":r["calibration_events"],"test_events":r["test_events"],"tested":r["tested"],"test_coverage":r["test_coverage"],"test_mae_midpoint":r["test_mae_midpoint"],"independent_test":r["independent_test"],"baseline_comparison":r["baseline_comparison"],"geometric_statistics":v["statistics"],"market_resonance":out["multi_scale"]["resonance_detail"]["market"],"sector_resonance":out["multi_scale"]["resonance_detail"]["sector"]}
     results.append(row)
     print(json.dumps(row,ensure_ascii=False,allow_nan=False),flush=True)
 assert sum(r["test_events"] for r in results)>30

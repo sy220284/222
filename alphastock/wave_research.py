@@ -73,13 +73,35 @@ def calibrate(series,threshold=.05,horizon=20,split=None,min_samples=20):
     groups={}
     for r in train:groups.setdefault(key(r),[]).append(r)
     bands={k:(_q([r["extreme_return"] for r in v],.1),_q([r["extreme_return"] for r in v],.9),len(v)) for k,v in groups.items() if len(v)>=min_samples}
+    # Unconditional same-stock extreme benchmark, using non-overlapping
+    # historical blocks ending before the split; independent of the wave count.
+    blocks=[];prices=[b.close for b in series.bars];days=[b.day for b in series.bars]
+    cutoff=max(i for i,d in enumerate(days) if d<=split)
+    for i in range(cutoff-horizon,-1,-horizon):
+        if any(days[i]<d<=days[i+horizon] for d in series.missing_suspended_sessions):continue
+        window=prices[i+1:i+horizon+1]
+        blocks.append({"up":max(window)/prices[i]-1,"down":min(window)/prices[i]-1})
+    baseline={side:(_q([r[side] for r in blocks],.1),_q([r[side] for r in blocks],.9)) for side in ("up","down")} if len(blocks)>=min_samples else {}
     predictions=[]
     for r in test:
         if key(r) not in bands:continue
         lo,hi,n=bands[key(r)];x=r["extreme_return"]
+        b=baseline.get(r["direction"])
         predictions.append({"known_at":r["known_at"],"end":r["end"],"key":list(key(r)),"calibration_samples":n,"lower":lo,"upper":hi,
-                            "actual":x,"covered":lo<=x<=hi,"absolute_error_to_midpoint":abs(x-(lo+hi)/2)})
-    from .multiscale import structure
+                            "actual":x,"covered":lo<=x<=hi,"absolute_error_to_midpoint":abs(x-(lo+hi)/2),
+                            "baseline_covered":b[0]<=x<=b[1] if b else None,"baseline_absolute_error":abs(x-(b[0]+b[1])/2) if b else None})
+    # Independent subset: at most one candidate per date, with disjoint outcomes.
+    # Fixed lexical selection avoids choosing whichever alternative later performed best.
+    independent=[];last_end=""
+    for r in sorted(predictions,key=lambda r:(r["known_at"],r["key"])):
+        if r["known_at"]>last_end:
+            independent.append(r);last_end=r["end"]
+    def score(rows):
+        comparable=[r for r in rows if r["baseline_covered"] is not None]
+        return {"count":len(rows),"coverage":mean(r["covered"] for r in rows) if rows else None,
+                "mae_midpoint":mean(r["absolute_error_to_midpoint"] for r in rows) if rows else None,
+                "baseline_coverage":mean(r["baseline_covered"] for r in comparable) if comparable else None,
+                "baseline_mae_midpoint":mean(r["baseline_absolute_error"] for r in comparable) if comparable else None}
     live=[]
     for c in structure(series,threshold):
         if c["target_status"]!="projected":continue
@@ -90,4 +112,4 @@ def calibrate(series,threshold=.05,horizon=20,split=None,min_samples=20):
     return {"symbol":series.ticker,"split":str(split),"as_of":str(series.as_of),"basis":series.basis,"threshold":threshold,"horizon":horizon,
             "calibration_events":len(train),"test_events":len(test),"tested":len(predictions),"test_coverage":mean(r["covered"] for r in predictions) if predictions else None,
             "test_mae_midpoint":mean(r["absolute_error_to_midpoint"] for r in predictions) if predictions else None,
-            "predictions":predictions,"current_candidates":live,"warning":"样本不足不生成经验区间；校准截止日固定，测试未参与校准；极值为未来窗口收盘极值，非成交价。"}
+            "predictions":predictions,"independent_test":score(independent),"baseline_comparison":score(predictions),"baseline_blocks":len(blocks),"current_candidates":live,"warning":"样本不足不生成经验区间；校准截止日固定，测试未参与校准；极值为未来窗口收盘极值，非成交价。"}

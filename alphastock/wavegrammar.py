@@ -51,9 +51,10 @@ def classify(points):
 
 def analyze(series,thresholds=(.025,.05,.1,.2),lookback=30):
     if not 3<=lookback<=100 or not thresholds: raise ValueError("浪型搜索参数无效")
-    degrees=[]
-    for t in thresholds:
-        pivots=swings(series,t);recent=pivots[-lookback:];out=[]
+    if list(thresholds)!=sorted(set(thresholds)) or any(not 0<t<1 for t in thresholds):raise ValueError("浪级阈值须严格递增")
+    degrees=[];levels=[swings(series,t) for t in thresholds]
+    for degree,t in enumerate(thresholds):
+        pivots=levels[degree];recent=pivots[-lookback:];out=[]
         bars={b.day.isoformat():b for b in series.bars}
         for n in (4,6,8,12):
             for i in range(len(recent)-n+1):
@@ -65,6 +66,37 @@ def analyze(series,thresholds=(.025,.05,.1,.2),lookback=30):
                     c["pivot_volume"]=[bars[q["pivot_date"]].volume for q in part]
                     c["confirmed"] = True
                     out.append(c)
-        degrees.append({"threshold":t,"confirmed_pivots":len(pivots),"patterns":sorted(out,key=lambda c:(c["known_at"],len(c["points"])),reverse=True)[:20],
+        selected=sorted(out,key=lambda c:(c["known_at"],len(c["points"])),reverse=True)[:20]
+        for c in selected:c["subdivision"]=assess_subdivision(c,levels,degree)
+        degrees.append({"threshold":t,"confirmed_pivots":len(pivots),"patterns":selected,
                         "latest_confirmed":pivots[-1] if pivots else None})
     return {"degrees":degrees,"warning":"规则候选识别；不同浪级可能冲突，几何候选必须结合子浪、前后文和历史检验；不强制唯一数浪。"}
+
+def assess_subdivision(candidate,levels,index):
+    """Assess every leg against the grammar of its assigned role.
+    Confirmed fine pivots must share exact endpoints and be known at parent confirmation.
+    An unmatched endpoint is unresolved, never invented.
+    """
+    known=candidate["known_at"];family=candidate["family"];subtype=candidate["subtype"]
+    if family=="impulse":roles=["motive","corrective","motive","corrective","motive"]
+    elif family=="diagonal":roles=["either","corrective","either","corrective","either"]
+    elif family=="zigzag":roles=["motive","corrective","motive"]
+    elif family=="flat":roles=["corrective","corrective","motive"]
+    elif family=="triangle":roles=["corrective"]*5
+    else:roles=["corrective"]*(len(candidate["points"])-1)
+    legs=[]
+    for a,b,role,label in zip(candidate["points"],candidate["points"][1:],roles,candidate["labels"]):
+        fine=[p for p in levels[index-1] if a["pivot_date"]<=p["pivot_date"]<=b["pivot_date"] and p["confirmed_at"]<=known] if index>0 else []
+        exact=bool(fine and fine[0]["pivot_date"]==a["pivot_date"] and fine[-1]["pivot_date"]==b["pivot_date"])
+        candidates=classify(fine) if exact else []
+        allowed={"impulse","diagonal"} if role=="motive" else {"zigzag","flat","triangle","combination"} if role=="corrective" else {"impulse","diagonal","zigzag","flat"}
+        compatible=[c for c in candidates if c["family"] in allowed]
+        sub=[]
+        for c in compatible:
+            detail={k:c[k] for k in ("family","subtype","labels","known_at")}
+            detail["subdivision"]=assess_subdivision(c,levels,index-1) if index>1 else {"status":"lowest_observed_degree","legs":[]}
+            sub.append(detail)
+        status="compatible" if compatible else "geometry_conflict_at_observed_degree" if candidates else "unresolved"
+        legs.append({"label":label,"role":role,"start":a["pivot_date"],"end":b["pivot_date"],"known_at":known,"fine_pivot_count":len(fine),"boundary_match":exact,"status":status,"alternatives":sub})
+    status="observed_subdivision_compatible" if legs and all(x["status"]=="compatible" for x in legs) else "partially_resolved" if any(x["status"]=="compatible" for x in legs) else "unresolved"
+    return {"status":status,"legs":legs}

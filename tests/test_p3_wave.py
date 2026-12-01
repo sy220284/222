@@ -64,6 +64,8 @@ class P3Tests(unittest.TestCase):
         cut=s.bars[420].day
         r=calibrate(s,.05,5,cut,5)
         self.assertGreater(r["calibration_events"],0);self.assertGreater(r["test_events"],0)
+        self.assertGreater(r["baseline_blocks"],0)
+        self.assertLessEqual(r["independent_test"]["count"],r["tested"])
         for p in r["predictions"]:
             self.assertGreater(p["known_at"],str(cut));self.assertGreater(p["end"],p["known_at"])
         a=validate_targets(s,.05,5,end=cut)
@@ -81,3 +83,12 @@ class P3Tests(unittest.TestCase):
             self.assertEqual([{k:v for k,v in x.items() if k not in ("direction","known_at")} for x in out if x["direction"]==side],native[side])
         for n in range(3,len(prices)+1):
             self.assertEqual([x for x in out if x["known_at"]<=str(ds[n-1])],divergence(prices[:n],vals[:n],ds[:n],1))
+
+    def test_role_based_subdivision(self):
+        from alphastock.wavegrammar import assess_subdivision
+        p=pivots([100,120,110,150,130,170])
+        c=classify(p)[0]
+        x=assess_subdivision(c,[p,p],1)
+        self.assertEqual([v["role"] for v in x["legs"]],["motive","corrective","motive","corrective","motive"])
+        self.assertEqual(x["status"],"unresolved")
+        self.assertTrue(all(v["known_at"]==c["known_at"] for v in x["legs"]))
