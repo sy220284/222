@@ -53,3 +53,8 @@ P0-P4 Python原有功能验收保持历史记录，P5历史模型候选及FinGPT
 mobile/core是Android兼容的纯Kotlin共享内核（JVM 17），包括固定DeepSeek官方HTTPS客户端、严格证据JSON、历史非重叠收益区间、轻量Ridge拟合、单元测试。新增mobile/app原生Compose基础设置页，Android Keystore生成AES-GCM密钥加密本人DeepSeek凭据，应用备份关闭，官方/models连接检查只读取可用模型，不传行情或持仓。已添加APK构建和模拟器凭据往返测试；完整工作台、全部业务迁移、真实Key推理及物理真机验收尚未完成；P0仍开放。真实DeepSeek请求只有获得用户Key后才执行，仓库CI不使用虚构凭据冒充实测。
 
 官方参考：DeepSeek https://api-docs.deepseek.com/api/create-chat-completion/ 、https://api-docs.deepseek.com/guides/json_mode/ 、Android https://developer.android.com/privacy-and-security/keystore 。
+
+
+## 首次验收记录
+- b1ef40e7 的 Kotlin 共享内核两轮构建及单元测试均通过（[46677625239](https://github.com/sy220284/222/actions/runs/46677625239)、[46677644385](https://github.com/sy220284/222/actions/runs/46677644385)）。验证本地收益区间、正则拟合、DeepSeek协议与拒绝未提供证据；模型响应为测试夹具，未进行真实云端调用。
+- 1aca9fde 的首次Android构建 [46678144856](https://github.com/sy220284/222/actions/runs/46678144856) 在执行sdkmanager前置步骤失败（命令不存在）；新增显式Android SDK安装，待重跑。不得提前标记APK或设备测试通过。
