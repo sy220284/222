@@ -18,8 +18,9 @@ else:
     rows=[]
     for d in days[-5:]:
         r=session(d,package_loader=package)
-        assert r["evidence"] and all(e["declared_total"]==e["verified_rows"] for e in r["evidence"])
-        print(json.dumps({"day":str(d),"limit_up":r["limit_up_count"],"broken":r["broken_count"],"limit_down":r["limit_down_count"],"return_coverage":r["return_coverage"],"breadth":r["breadth"]},ensure_ascii=False),flush=True)
+        assert r["evidence"] and all(e["declared_total"]==e["verified_rows"] for e in r["evidence"] if e["status"]=="verified")
+        assert all(e["status"]=="verified" or (e["endpoint"]=="getTopicDTPool" and e["status"]=="historical_empty_date_unverified") for e in r["evidence"])
+        print(json.dumps({"day":str(d),"limit_up":r["limit_up_count"],"broken":r["broken_count"],"limit_down":r["limit_down_count"],"limit_down_status":r["limit_down_status"],"return_coverage":r["return_coverage"],"breadth":r["breadth"]},ensure_ascii=False),flush=True)
         rows.append(r)
     print(json.dumps(cycle(rows),ensure_ascii=False))
     r=theme_tree(rows[-1],theme_reasons(end),theme_reasons(days[-2]));assert r["rows"] and r["coverage"]["sample"]>0

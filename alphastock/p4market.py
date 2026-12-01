@@ -39,7 +39,7 @@ def session(day,ak=None,request=None,package_loader=daily_package,pool_loader=No
     days=calendar(day-timedelta(days=30),day,ak)
     if len(days)<2 or days[-1]!=day:raise ValueError("目标日不是已完成交易日")
     prev=days[-2];evidence=[];packages={d:package_loader(d) for d in (prev,day)}
-    def get(endpoint,d):
+    def get(endpoint,d,optional_empty=False):
         from time import sleep
         failures=[]
         for attempt in range(3):
@@ -47,14 +47,18 @@ def session(day,ak=None,request=None,package_loader=daily_package,pool_loader=No
             # snapshots receive a bounded re-read. Never cache a rejected pool.
             try:
                 rows,meta=(pool_loader or _pool_raw)(endpoint,d,request)
-                if not rows and meta["qdate"]!=d.strftime("%Y%m%d"):raise ValueError("历史空池日期未独立证实："+endpoint)
+                if not rows and meta["qdate"]!=d.strftime("%Y%m%d"):
+                    if optional_empty and meta["declared_total"]==0:
+                        evidence.append({**meta,"requested":str(d),"verified_rows":None,"status":"historical_empty_date_unverified","price_source":packages[d]["source"]})
+                        return None
+                    raise ValueError("历史空池日期未独立证实："+endpoint)
                 if meta["declared_total"] is None:raise ValueError("供应商未提供完整池总数："+endpoint)
                 verified=_price_match(rows,packages[d],d,endpoint)
             except ValueError as exc:
                 failures.append(str(exc))
                 if attempt==2:raise ValueError("历史池三次核验失败："+endpoint+" "+str(d)+"；"+" | ".join(failures)) from exc
                 sleep(1);continue
-            evidence.append({**meta,**verified,"requested":str(d),"rejected_snapshots":failures})
+            evidence.append({**meta,**verified,"requested":str(d),"status":"verified","rejected_snapshots":failures})
             return rows
         raise RuntimeError("历史池未完成核验")
     def parse(zt,zb,d):
@@ -67,7 +71,7 @@ def session(day,ak=None,request=None,package_loader=daily_package,pool_loader=No
         return Pool(d,boards,broken,True,"Eastmoney verified against TDX"),sealed
     yesterday,prev_sealed=parse(get("getTopicZTPool",prev),get("getTopicZBPool",prev),prev)
     today,sealed=parse(get("getTopicZTPool",day),get("getTopicZBPool",day),day)
-    down=get("getTopicDTPool",day)
+    down=get("getTopicDTPool",day,optional_empty=True)
     returns={}
     for r in get("getYesterdayZTPool",day):
         c=_canonical(r["c"])
@@ -87,9 +91,9 @@ def session(day,ak=None,request=None,package_loader=daily_package,pool_loader=No
     result.update(previous_date=str(prev),promotion_tiers=groups,money_effect=_money(yesterday.boards,returns),
         consecutive_premium_detail=_money({c:n for c,n in yesterday.boards.items() if n>=2},returns),
         leader_gap=leader_gap(today.boards),ladder_continuity=ladder_continuity(today.boards),
-        limit_down_count=len(down),industry_focus=[{"industry":k,"weight":v/total} for k,v in industry.most_common()] if total else [],
+        limit_down_count=len(down) if down is not None else None,limit_down_status="verified" if down is not None else "historical_empty_date_unverified",industry_focus=[{"industry":k,"weight":v/total} for k,v in industry.most_common()] if total else [],
         breadth={"advance":sum(v>0 for v in rets),"decline":sum(v<0 for v in rets),"flat":sum(v==0 for v in rets),"priced_active":len(rets),"median_return":median(rets) if rets else None,"scope":"TDX package active priced stocks, not independently complete roster"},
-        sealed=sealed,previous_sealed=prev_sealed,previous_boards=yesterday.boards,broken=sorted(today.broken),limit_down=sorted(_canonical(r["c"]) for r in down),
+        sealed=sealed,previous_sealed=prev_sealed,previous_boards=yesterday.boards,broken=sorted(today.broken),limit_down=sorted(_canonical(r["c"]) for r in down) if down is not None else None,
         settled_returns=returns,evidence=evidence,scope="date-verified vendor pools; not independently complete exchange limit universe")
     return result
 
@@ -126,7 +130,7 @@ def theme_tree(s,current,previous):
     for c in s["previous_boards"]:
         for tag in set(tags_of(prior.get(c,""))):groups[tag]["previous"].append(c)
     for key,field in (("broken","broken"),("limit_down","down")):
-        for c in s[key]:
+        for c in s[key] or []:
             for tag in set(tags_of(reason.get(c,prior.get(c,"")))):groups[tag][field].append(c)
     rows=[]
     for tag,g in groups.items():
@@ -136,7 +140,7 @@ def theme_tree(s,current,previous):
         rows.append({"theme":tag,"state":state,**g,"sealed_count":n,"previous_count":p,"first_board_count":sum(r["boards"]==1 for r in g["sealed"]),
             "max_boards":max((r["boards"] for r in g["sealed"]),default=0),
             "continuation_rate":len({r["symbol"] for r in g["sealed"]}&set(g["previous"]))/p if p else None,
-            "broken_count":b,"limit_down_count":d})
+            "broken_count":b,"limit_down_count":d if s["limit_down"] is not None else None})
     rows.sort(key=lambda r:(-r["sealed_count"],-r["max_boards"],r["theme"]))
     covered=sum(bool(tags_of(reason.get(r["symbol"],""))) for r in s["sealed"])
     return {"as_of":s["date"],"status":"available" if covered else "unavailable","rows":rows,"source":current["source"],

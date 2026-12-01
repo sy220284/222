@@ -46,3 +46,8 @@ class P4MarketTests(unittest.TestCase):
                 return Frame()
         r=dragon_tiger("300750.SZ",date(2024,6,28),date(2024,6,28),Source())
         self.assertEqual(len(r["rows"]),1)
+
+    def test_unknown_down_theme(self):
+        s={"date":"2024-06-28","previous_date":"2024-06-27","sealed":[{"symbol":"600519.SH","boards":2}],"previous_boards":{"600519.SH":1},"broken":[],"limit_down":None}
+        r=theme_tree(s,{"as_of":s["date"],"source":"fixture","reasons":{"600519.SH":"消费复苏"}},{"as_of":s["previous_date"],"reasons":{"600519.SH":"消费复苏"}})
+        self.assertIsNone(r["rows"][0]["limit_down_count"])
