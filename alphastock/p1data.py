@@ -83,19 +83,20 @@ def canonical_bse(ticker):
     return legacy_symbol_map().get(ticker,ticker)
 
 def bse_listing(ak=None):
-    # Official current listing endpoint exposed by AKShare. Its current roster
-    # must never be presented as the historical universe.
-    from .providers import _ak,_records,_date
-    ak=ak or _ak()
+    # Fetch the same official endpoint directly; preserve the injected adapter
+    # for deterministic tests. Current roster never supplies historical coverage.
+    from .providers import _records,_date
+    from .bse_roster import official_rows
+    records=official_rows() if ak is None else _records(ak.stock_info_bj_name_code(),("证券代码","证券简称","上市日期"))
     rows=[];seen=set()
     now=datetime.now(CN)
-    for r in _records(ak.stock_info_bj_name_code(),("证券代码","证券简称","上市日期")):
+    for r in records:
         t=canonical_bse(str(r["证券代码"]).zfill(6)+".BJ")
         d=_date(r["上市日期"])
         if t in seen or not _stock_code(t) or d>now.date():raise ValueError("北交所上市名录身份或日期不一致")
         seen.add(t);rows.append({"symbol":t,"name":str(r["证券简称"]),"list_date":str(d)})
     if len(rows)<50:raise ValueError("北交所当前名录异常短")
-    return {"source":"AKShare:official BSE listedcompany","observed_at":now.isoformat(),"scope":"current_listed_only","rows":rows,
+    return {"source":"BSE:official listedcompany","observed_at":now.isoformat(),"scope":"current_listed_only","rows":rows,
             "warning":"当前在市名录不可作为过去完整名单；无独立历史快照时覆盖比例仍未知"}
 
 def daily_package(day,upstream=None):
