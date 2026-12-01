@@ -53,6 +53,7 @@ class Series:
     source: str
     bars: tuple[Bar, ...]
     dataset_version: str = "unknown"
+    missing_suspended_sessions: tuple[date,...] = ()
     def __post_init__(self):
         symbol(self.ticker)
         if self.basis not in ("raw","qfq","hfq"):
@@ -60,6 +61,9 @@ class Series:
         if not self.source or not self.bars:
             raise ValueError("无行情或来源")
         dates = [b.day for b in self.bars]
+        gaps=list(self.missing_suspended_sessions)
+        if gaps!=sorted(set(gaps)) or set(gaps)&set(dates) or any(d>self.as_of for d in gaps):
+            raise ValueError("缺失停牌日期重复、越界或与行情重叠")
         if dates != sorted(set(dates)) or dates[-1] > self.as_of:
             raise ValueError("日期重复、乱序或超过研究截止日")
     def prefix(self, day: date):
@@ -67,4 +71,4 @@ class Series:
             raise ValueError("研究截止日超出数据范围")
         if self.basis=="qfq" and day!=self.as_of:
             raise ValueError("前复权锚点不随切片自动重建；历史研究使用后复权或重新查询该日锚点")
-        return Series(self.ticker,self.basis,day,self.source,tuple(b for b in self.bars if b.day <= day),self.dataset_version)
+        return Series(self.ticker,self.basis,day,self.source,tuple(b for b in self.bars if b.day <= day),self.dataset_version,tuple(d for d in self.missing_suspended_sessions if d<=day))

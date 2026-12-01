@@ -15,6 +15,7 @@ def rebalance(raw,adjusted,targets,capital=100000,commission=.0003,slippage=.001
     days=[b.day for b in raw[symbols[0]].bars]
     for t in symbols:
         r,s=raw[t],adjusted[t]
+        if r.missing_suspended_sessions or s.missing_suspended_sessions:raise ValueError("组合缺少停牌日估值与状态序列："+t)
         if r.ticker!=t or s.ticker!=t or r.basis!="raw" or s.basis!="hfq" or r.as_of!=s.as_of or [b.day for b in r.bars]!=days or [b.day for b in s.bars]!=days:
             raise ValueError("组合需要同交易日、同证券、原始价和后复权价完整配对")
         if r.as_of!=raw[symbols[0]].as_of:raise ValueError("组合截止日不一致")

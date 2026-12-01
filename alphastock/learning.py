@@ -31,6 +31,7 @@ def dataset(universe,horizon):
         for i,d,f in features(s):
             if i+horizon<len(s.bars):
                 label_end=s.bars[i+horizon].day
+                if any(d<gap<=label_end for gap in s.missing_suspended_sessions):continue
                 target=s.bars[i+horizon].close/s.bars[i].close-1
                 out.append({"symbol":s.ticker,"day":d,"label_end":label_end,"x":f,"y":target})
     return sorted(out,key=lambda r:(r["day"],r["symbol"]))

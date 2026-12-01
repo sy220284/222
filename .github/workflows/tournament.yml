@@ -2,7 +2,7 @@ name: 模型选型与独立最终留出
 on:
   push:
     branches: ["integration/**"]
-    paths: ["alphastock/model_tournament.py","scripts/real_tournament_probe.py",".github/workflows/tournament.yml"]
+    paths: ["alphastock/model_tournament.py","alphastock/data.py","alphastock/learning.py","alphastock/domain.py","scripts/real_tournament_probe.py",".github/workflows/tournament.yml"]
   workflow_dispatch:
 permissions:
   contents: read

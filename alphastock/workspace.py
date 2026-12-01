@@ -11,7 +11,7 @@ from .service import Workbench
 
 def restore(payload):
     return Series(payload["ticker"],payload["basis"],date.fromisoformat(payload["as_of"]),payload["source"],
-                  tuple(Bar(**{**r,"day":date.fromisoformat(r["day"])}) for r in payload["bars"]),payload["dataset_version"])
+                  tuple(Bar(**{**r,"day":date.fromisoformat(r["day"])}) for r in payload["bars"]),payload["dataset_version"],tuple(date.fromisoformat(d) for d in payload.get("missing_suspended_sessions",[])))
 
 class Workspace:
     def __init__(self,root,initial=None,raw=None,*,cne_url=None,kronos_checkout=None,model_dir=None,llm_endpoint=None,llm_model=None):
@@ -33,7 +33,7 @@ class Workspace:
         with closing(evidence.connect(self.path)) as db:
             return {(t,b):restore(evidence.load(db,d)["value"]) for t,b,d in db.execute("SELECT ticker,basis,digest FROM active_series ORDER BY ticker,basis")}
     def catalog(self):
-        return [{"symbol":t,"basis":b,"as_of":s.as_of.isoformat(),"last_bar":s.bars[-1].day.isoformat(),"source":s.source,"bars":len(s.bars)} for (t,b),s in self.datasets().items()]
+        return [{"symbol":t,"basis":b,"as_of":s.as_of.isoformat(),"last_bar":s.bars[-1].day.isoformat(),"source":s.source,"bars":len(s.bars),"missing_suspended_sessions":len(s.missing_suspended_sessions)} for (t,b),s in self.datasets().items()]
     def workbench(self,basis="hfq"):
         if basis not in ("hfq","qfq","raw"):raise ValueError("复权口径无效")
         ds=self.datasets()

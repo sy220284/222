@@ -174,6 +174,20 @@ def csv_text(content,basis,as_of,source="csv:upload"):
     if not groups: raise ValueError("截止日无数据")
     return {k:Series(k,basis,as_of,source,tuple(sorted(v,key=lambda b:b.day))) for k,v in groups.items()}
 
+def _baostock_bar(row,ticker):
+    r=dict(row)
+    if r["tradestatus"] not in ("0","1"):raise ValueError("未知历史交易状态："+ticker+" "+r["date"])
+    suspended=r["tradestatus"]=="0";d=date.fromisoformat(r["date"])
+    missing=[k for k in ("open","high","low","close","volume") if r.get(k) in (None,"")]
+    if missing:
+        if suspended:
+            if r.get("volume") not in (None,"") and float(r["volume"])!=0:raise ValueError("停牌但成交量非零："+ticker+" "+str(d))
+            # Preserve the missing session as evidence, not as an invented price bar.
+            return None,d
+        raise ValueError("交易日行情字段缺失："+ticker+" "+str(d)+" "+",".join(missing))
+    r["trade_date"]=r["date"];r["suspended"]=suspended
+    return make_bar(r),None
+
 def baostock_series(ticker,basis,start,as_of):
     """Explicit optional BaoStock source. No fallback to another vendor."""
     import baostock as bs
@@ -188,15 +202,14 @@ def baostock_series(ticker,basis,start,as_of):
             "date,code,open,high,low,close,volume,amount,tradestatus",
             start_date=start.isoformat(),end_date=as_of.isoformat(),frequency="d",adjustflag=flag)
         if rs.error_code!="0": raise RuntimeError(rs.error_msg)
-        bars=[]
+        bars=[];missing_suspended=[]
         while rs.next():
             r=dict(zip(rs.fields,rs.get_row_data(),strict=True))
             if r["code"]!=exchange.lower()+"."+code: raise ValueError("返回了不同证券")
-            # Suspension must be retained, but missing OHLC cannot be synthesized.
-            r["trade_date"]=r["date"]
-            r["suspended"]={"1":False,"0":True}[r["tradestatus"]]
-            bars.append(make_bar(r))
+            bar,gap=_baostock_bar(r,ticker)
+            if gap is not None:missing_suspended.append(gap)
+            else:bars.append(bar)
         if rs.error_code!="0": raise RuntimeError(rs.error_msg)
-        return Series(ticker,basis,as_of,"BaoStock:daily",tuple(bars))
+        return Series(ticker,basis,as_of,"BaoStock:daily",tuple(bars),getattr(bs,"__version__","0.9.4"),tuple(missing_suspended))
     finally:
         bs.logout()

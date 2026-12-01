@@ -133,7 +133,7 @@ def relative(s,benchmark,n=60):
 
 def report(s,benchmark=None):
     return {"symbol":s.ticker,"as_of":s.as_of.isoformat(),"last_bar":s.bars[-1].day.isoformat(),
-            "basis":s.basis,"source":s.source,"dataset_version":s.dataset_version,"algorithm_version":"0.1.0",
+            "basis":s.basis,"source":s.source,"dataset_version":s.dataset_version,"missing_suspended_sessions":[d.isoformat() for d in s.missing_suspended_sessions],"algorithm_version":"0.1.0",
             "warnings":(["未复权价格跨除权日可能失真"] if s.basis=="raw" else []),
             "indicators":indicators(s),"confirmed_swings":swings(s),"behavior":behavior(s),
             "relative_strength":relative(s,benchmark) if benchmark else None,

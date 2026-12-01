@@ -28,6 +28,8 @@ def run(raw:Series,signal:Series,targets,capital=100000,commission=.0003,stamp=N
     if raw.basis!="raw" or raw.ticker!=signal.ticker or raw.as_of!=signal.as_of:
         raise ValueError("成交必须使用同证券同截至日原始价格")
     if signal.basis=="raw": raise ValueError("策略信号必须指定复权行情")
+    if raw.missing_suspended_sessions or signal.missing_suspended_sessions:
+        raise ValueError("缺少停牌日行情的序列不可直接用于日线撮合；需要完整交易日状态与估值处理")
     dates=[b.day for b in raw.bars]
     if dates!=[b.day for b in signal.bars]: raise ValueError("信号和成交日期必须一一对应")
     if not isfinite(capital) or capital<=0 or any(not 0<=v<1 for v in (commission,slippage)) or (stamp is not None and not 0<=stamp<1):

@@ -11,7 +11,7 @@ def series_payload(series):
     for b in series.bars:
         r=asdict(b);r["day"]=b.day.isoformat();rows.append(r)
     return {"ticker":series.ticker,"basis":series.basis,"as_of":series.as_of.isoformat(),"source":series.source,
-            "dataset_version":series.dataset_version,"bars":rows}
+            "dataset_version":series.dataset_version,"missing_suspended_sessions":[d.isoformat() for d in series.missing_suspended_sessions],"bars":rows}
 
 def connect(path):
     db=sqlite3.connect(path)
