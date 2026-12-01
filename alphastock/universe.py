@@ -13,29 +13,23 @@ def validate_snapshot(snapshot):
         raise ValueError("成分股数量不完整或重复")
     return frozenset(names)
 
-def baostock_members(index,as_of,bs=None):
+def baostock_members(index,as_of,bs=None,*,session=None):
+    from .baostock_session import session_scope
     _completed(as_of);index=symbol(index)
     if index not in BAOSTOCK_INDEXES:raise ValueError("仅支持BaoStock沪深300、上证50、中证500历史成分")
-    if bs is None:
-        import baostock as bs
-    method,count=BAOSTOCK_INDEXES[index];login=bs.login()
-    if login.error_code!="0":raise RuntimeError(login.error_msg)
-    try:
-        rs=getattr(bs,method)(date=as_of.isoformat())
-        if rs.error_code!="0":raise RuntimeError(rs.error_msg)
+    method,count=BAOSTOCK_INDEXES[index]
+    with session_scope(session,bs) as active:
+        rows=active.rows(method,date=as_of.isoformat())
         members=[];updates=set()
-        while rs.next():
-            r=dict(zip(rs.fields,rs.get_row_data(),strict=True))
-            code=r["code"];ex,num=code.split(".")
+        for r in rows:
+            ex,num=r["code"].split(".")
             if ex not in ("sh","sz"):raise ValueError("成分证券交易所无效")
             members.append(symbol(num+"."+ex.upper()));updates.add(date.fromisoformat(r["updateDate"]))
-        if rs.error_code!="0":raise RuntimeError(rs.error_msg)
         if len(updates)!=1:raise ValueError("成分表生效日期不唯一")
         snapshot={"index":index,"as_of":as_of.isoformat(),"effective_date":str(next(iter(updates))),
                   "members":sorted(members),"expected_count":count,"source":"BaoStock:"+method,
                   "warning":"供应商历史成分表；仅用于明确查询日期，不能向其他日期自动填充"}
         validate_snapshot(snapshot);return snapshot
-    finally:bs.logout()
 
 def cne_members(client,index,as_of,expected_count):
     index=symbol(index);offset=0;total=None;members=[];sources=set()

@@ -192,33 +192,26 @@ def _baostock_bar(row,ticker):
     r["trade_date"]=r["date"];r["suspended"]=suspended
     return make_bar(r),None
 
-def baostock_series(ticker,basis,start,as_of):
-    """Explicit optional BaoStock source. No fallback to another vendor."""
+def baostock_series(ticker,basis,start,as_of,*,session=None):
+    """Explicit BaoStock history; shared session for bulk acquisition."""
     from .providers import _completed
+    from .baostock_session import session_scope
     _completed(as_of)
     if start>as_of:raise ValueError("日期范围无效")
-    import baostock as bs
     ticker=symbol(ticker)
     code,exchange=ticker.split(".")
-    if exchange=="BJ": raise ValueError("BaoStock 适配器不覆盖北交所")
-    if basis=="qfq":raise ValueError("BaoStock前复权历史锚点未证实；请选择原始价后使用新浪比例复权")
-    flag={"raw":"3","hfq":"1"}[basis]
-    session=bs.login()
-    if session.error_code!="0": raise RuntimeError(session.error_msg)
-    try:
-        rs=bs.query_history_k_data_plus(exchange.lower()+"."+code,
+    if exchange=="BJ":raise ValueError("BaoStock 适配器不覆盖北交所")
+    if basis not in ("raw","hfq"):raise ValueError("BaoStock仅支持raw及hfq；前复权历史锚点未证实")
+    flag={"raw":"3","hfq":"1"}[basis];want=exchange.lower()+"."+code
+    with session_scope(session) as active:
+        rows=active.rows("query_history_k_data_plus",want,
             "date,code,open,high,low,close,volume,amount,tradestatus",
             start_date=start.isoformat(),end_date=as_of.isoformat(),frequency="d",adjustflag=flag)
-        if rs.error_code!="0": raise RuntimeError(rs.error_msg)
         bars=[];missing_suspended=[]
-        while rs.next():
-            r=dict(zip(rs.fields,rs.get_row_data(),strict=True))
-            if r["code"]!=exchange.lower()+"."+code: raise ValueError("返回了不同证券")
+        for r in rows:
+            if r["code"]!=want:raise ValueError("返回了不同证券")
             if not start<=date.fromisoformat(r["date"])<=as_of:raise ValueError("BaoStock返回越界日期")
             bar,gap=_baostock_bar(r,ticker)
             if gap is not None:missing_suspended.append(gap)
             else:bars.append(bar)
-        if rs.error_code!="0": raise RuntimeError(rs.error_msg)
-        return Series(ticker,basis,as_of,"BaoStock:daily",tuple(bars),getattr(bs,"__version__","0.9.4"),tuple(missing_suspended))
-    finally:
-        bs.logout()
+        return Series(ticker,basis,as_of,"BaoStock:daily",tuple(bars),getattr(active.bs,"__version__","0.9.4"),tuple(missing_suspended))

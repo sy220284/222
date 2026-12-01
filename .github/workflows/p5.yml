@@ -2,14 +2,14 @@ name: P5 历史成分与模型实源验证
 on:
   push:
     branches: ['integration/**']
-    paths: ['alphastock/p5_validation.py','alphastock/model_tournament.py','alphastock/learning.py','alphastock/model_registry.py','alphastock/factor_lab.py','alphastock/factor_selection.py','alphastock/vendor/quantmind_rank_corr.py','tests/test_p5*.py','scripts/probe_p5_dated.py','.github/workflows/p5.yml']
+    paths: ['alphastock/baostock_session.py','alphastock/historical_batch.py','alphastock/data.py','alphastock/universe.py','alphastock/p5_validation.py','alphastock/model_tournament.py','alphastock/learning.py','alphastock/model_registry.py','alphastock/factor_lab.py','alphastock/factor_selection.py','alphastock/vendor/quantmind_rank_corr.py','tests/test_p5*.py','scripts/probe_p5_dated.py','.github/workflows/p5.yml']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   real:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -19,4 +19,5 @@ jobs:
       - run: python -m unittest discover -s tests -p test_p5_validation.py -v
       - run: python -m unittest discover -s tests -p test_p5_factor_selection.py -v
       - run: python -m unittest discover -s tests -p test_p5_feature_model.py -v
-      - run: python scripts/probe_p5_dated.py
+      - run: python -m unittest discover -s tests -p test_p5_batch.py -v
+      - run: python -u scripts/probe_p5_dated.py --checkpoint "$RUNNER_TEMP/p5-dated"
