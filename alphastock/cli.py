@@ -6,7 +6,7 @@ from .integrations import alphasift_screen
 
 def main():
     p=argparse.ArgumentParser(prog="alphastock")
-    p.add_argument("action",choices=["analyze","backtest","screen","walkforward","portfolio","web","mcp","alphasift","forecast","record","evaluate","predictions","market","fundamentals","vibe","vibe-config","quotes","flows","sectors","train","snapshot","kronos","fingpt","research","minute-replay","factor-research","chip","dragon-tiger","announcements","news","concepts","members","breadth","market-session"])
+    p.add_argument("action",choices=["analyze","backtest","screen","walkforward","portfolio","web","mcp","alphasift","forecast","record","evaluate","predictions","market","fundamentals","vibe","vibe-config","quotes","flows","sectors","train","snapshot","kronos","fingpt","research","minute-replay","factor-research","chip","dragon-tiger","announcements","news","concepts","members","breadth","market-session","workspace-action"])
     p.add_argument("--symbol");p.add_argument("--as-of",type=date.fromisoformat)
     p.add_argument("--basis",choices=["raw","qfq","hfq"])
     src=p.add_mutually_exclusive_group();src.add_argument("--csv");src.add_argument("--cne-url");src.add_argument("--baostock",action="store_true");src.add_argument("--akshare",action="store_true")
@@ -23,12 +23,18 @@ def main():
     p.add_argument("--replay-json");p.add_argument("--expressions")
     p.add_argument("--board");p.add_argument("--board-kind",choices=["industry","concept"],default="industry")
     a=p.parse_args()
-    if a.action=="web":
+    if a.action in ("web","workspace-action") or (a.action=="mcp" and a.workspace):
         from .workspace import Workspace
         from .web import serve
         initial=csv_universe(a.csv,a.basis,a.as_of) if a.csv and a.basis and a.as_of else None
         raw=csv_universe(a.raw_csv,"raw",a.as_of) if a.raw_csv and a.as_of else None
-        serve(Workspace(a.workspace or ".alphastock",initial,raw,cne_url=a.cne_url,kronos_checkout=a.kronos_checkout,model_dir=a.model_dir,llm_endpoint=a.llm_endpoint,llm_model=a.llm_model),a.port);return
+        w=Workspace(a.workspace or ".alphastock",initial,raw,cne_url=a.cne_url,kronos_checkout=a.kronos_checkout,model_dir=a.model_dir,llm_endpoint=a.llm_endpoint,llm_model=a.llm_model)
+        if a.action=="web":serve(w,a.port);return
+        if a.action=="mcp":
+            from .mcp import serve as serve_mcp
+            serve_mcp(w);return
+        if not a.tool:p.error("workspace-action 需要 --tool 操作名")
+        print(json.dumps(w.dispatch(a.tool,json.loads(a.arguments)),ensure_ascii=False,indent=2,allow_nan=False));return
     if a.action in ("chip","dragon-tiger","announcements","news","concepts","members","breadth","market-session"):
         from . import marketdata as md
         if a.action=="concepts": result=md.concepts()

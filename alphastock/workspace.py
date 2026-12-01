@@ -6,7 +6,7 @@ from threading import RLock
 import os
 from .domain import Series,Bar
 from .data import csv_text,CNEquity,baostock_series
-from . import evidence,evaluation,providers,marketdata
+from . import evidence,evaluation,providers,marketdata,journal
 from .service import Workbench
 
 def restore(payload):
@@ -21,6 +21,7 @@ class Workspace:
         self.config=dict(cne_url=cne_url,kronos_checkout=kronos_checkout,model_dir=model_dir,llm_endpoint=llm_endpoint,llm_model=llm_model)
         with closing(evidence.connect(self.path)) as db:
             with db: db.execute("CREATE TABLE IF NOT EXISTS active_series(ticker TEXT NOT NULL,basis TEXT NOT NULL,digest TEXT NOT NULL REFERENCES evidence(digest),PRIMARY KEY(ticker,basis))")
+            journal.init(db)
         if initial or raw:self.save([*(initial or {}).values(),*(raw or {}).values()])
     def save(self,series):
         with self.lock,closing(evidence.connect(self.path)) as db:
@@ -39,7 +40,23 @@ class Workspace:
         ds=self.datasets()
         return Workbench({t:s for (t,b),s in ds.items() if b==basis},{t:s for (t,b),s in ds.items() if b=="raw"})
     def dispatch(self,name,args):
-        if not isinstance(args,dict):raise ValueError("参数必须为对象")
+        if not isinstance(args,dict) or not isinstance(name,str):raise ValueError("操作或参数无效")
+        with self.lock:
+            if name=="history":
+                with closing(evidence.connect(self.path)) as db:return journal.history(db,args.get("limit",50),args.get("before"))
+            if name=="run-detail":
+                with closing(evidence.connect(self.path)) as db:return journal.detail(db,args["id"])
+            if name=="catalog":return self.catalog()
+            with closing(evidence.connect(self.path)) as db:
+                started=journal.now();request=journal.begin(db,name,args)
+                try:
+                    result=self._dispatch(name,args)
+                except Exception as exc:
+                    journal.finish(db,name,started,request,error=exc)
+                    raise
+                ident,digest=journal.finish(db,name,started,request,result=result)
+            return {**result,"evidence_digest":digest,"run_id":ident} if isinstance(result,dict) else result
+    def _dispatch(self,name,args):
         with self.lock:
             a=dict(args);basis=a.pop("basis","hfq")
             if name=="catalog":return self.catalog()
@@ -166,6 +183,4 @@ class Workspace:
             elif name=="evaluate":
                 with closing(evaluation.connect(self.ledger)) as db:result=evaluation.persist_outcome(db,a["prediction_id"],w._get(a["ticker"],a.get("as_of")))
             else:raise ValueError("未知工作台操作")
-            with closing(evidence.connect(self.path)) as db:
-                digest=evidence.store(db,name,result)
-            return {**result,"evidence_digest":digest}
+            return result

@@ -16,20 +16,34 @@ TOOLS=[
  {"name":"portfolio","description":"复权价格组合风险研究","inputSchema":_schema({"weights":{"type":"object","additionalProperties":{"type":"number"}},"as_of":S,"benchmark":S},["weights"])}
 ]
 
+WORKSPACE_TOOLS=[
+ {"name":"wave-validation","description":"历史确认时点波浪目标核验","inputSchema":_schema({"ticker":S,"as_of":S,"start":S,"horizon":I,"threshold":{"type":"number"}},["ticker"])},
+ {"name":"portfolio-backtest","description":"基于已有行情的组合模拟","inputSchema":_schema({"as_of":S,"targets":{"type":"object"},"parameters":{"type":"object"},"actions":{"type":"object"}},["targets"])},
+ {"name":"model-predict","description":"既有模型档案研究预测","inputSchema":_schema({"ticker":S,"as_of":S,"model_id":S},["ticker","model_id"])},
+ {"name":"models","description":"列出模型及准入结果","inputSchema":_schema({})},
+ {"name":"predictions","description":"读取预测统计","inputSchema":_schema({})},
+ {"name":"history","description":"研究历史分页","inputSchema":_schema({"limit":I,"before":I})},
+ {"name":"run-detail","description":"读取指定研究记录","inputSchema":_schema({"id":I},["id"])}
+]
 def dispatch(workbench,req):
     if "id" not in req: return None
     response={"jsonrpc":"2.0","id":req["id"]}
     method=req.get("method");params=req.get("params",{})
+    available=TOOLS+WORKSPACE_TOOLS if hasattr(workbench,"workbench") else TOOLS
     try:
         if method=="initialize":
             result={"protocolVersion":"2024-11-05","capabilities":{"tools":{}},"serverInfo":{"name":"alphastock-222","version":__version__}}
         elif method=="ping": result={}
-        elif method=="tools/list": result={"tools":TOOLS}
+        elif method=="tools/list": result={"tools":available}
         elif method=="tools/call":
             try:
-                payload=workbench.dispatch(params["name"],params.get("arguments",{}))
+                name=params["name"];args=params.get("arguments",{})
+                schema=next((t["inputSchema"] for t in available if t["name"]==name),None)
+                if schema is None or not isinstance(args,dict) or not set(args)<=set(schema["properties"]) or not set(schema["required"])<=set(args):
+                    raise ValueError("未知工具或参数不符合白名单")
+                payload=workbench.dispatch(name,args)
                 result={"content":[{"type":"text","text":json.dumps(payload,ensure_ascii=False,allow_nan=False)}],"isError":False}
-            except (TypeError,ValueError,KeyError,ArithmeticError) as e:
+            except (TypeError,ValueError,KeyError,ArithmeticError,RuntimeError,ImportError,OSError) as e:
                 result={"content":[{"type":"text","text":str(e)}],"isError":True}
         else: return {**response,"error":{"code":-32601,"message":"Method not found"}}
         return {**response,"result":result}
