@@ -106,9 +106,11 @@ def dispatch(workbench,req):
 def serve(workbench):
     for stream in (sys.stdin,sys.stdout):
         if hasattr(stream,"reconfigure"):stream.reconfigure(encoding="utf-8")
+    from contextlib import redirect_stdout
     for line in sys.stdin:
         try: req=loads(line)
         except ValueError:
             print(json.dumps({"jsonrpc":"2.0","id":None,"error":{"code":-32700,"message":"Parse error"}}),flush=True);continue
-        response=dispatch(workbench,req)
+        with redirect_stdout(sys.stderr):
+            response=dispatch(workbench,req)
         if response is not None: print(json.dumps(response,ensure_ascii=False,allow_nan=False),flush=True)

@@ -26,8 +26,16 @@ def desktop():
     parser.add_argument("--workspace", type=Path, default=default_workspace())
     parser.add_argument("--port", type=int, default=0)
     parser.add_argument("--no-browser", action="store_true")
+    parser.add_argument("--cne-url")
+    parser.add_argument("--kronos-checkout")
+    parser.add_argument("--model-dir")
+    parser.add_argument("--llm-endpoint")
+    parser.add_argument("--llm-model")
+    parser.add_argument("--deepseek-mode", choices=["fast","deep"],default="fast")
     config = parser.parse_args()
-    workspace = Workspace(config.workspace)
+    workspace = Workspace(config.workspace,cne_url=config.cne_url,kronos_checkout=config.kronos_checkout,
+                          model_dir=config.model_dir,llm_endpoint=config.llm_endpoint,llm_model=config.llm_model,
+                          deepseek_mode=config.deepseek_mode)
     with LocalHTTPServer(("127.0.0.1", config.port), make_handler(workspace)) as server:
         url = f"http://127.0.0.1:{server.server_port}"
         print(url, flush=True)

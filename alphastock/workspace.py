@@ -3,7 +3,8 @@ from datetime import date,timedelta
 from pathlib import Path
 from contextlib import closing
 from threading import RLock
-import os
+import os,sys
+from . import series_store
 from .domain import Series,Bar
 from .data import csv_text,CNEquity,baostock_series
 from . import evidence,evaluation,providers,marketdata,journal,data_cache,research_job
@@ -20,7 +21,7 @@ class Workspace:
     def __init__(self,root,initial=None,raw=None,*,cne_url=None,kronos_checkout=None,model_dir=None,llm_endpoint=None,llm_model=None,deepseek_mode="fast",allow_cloud_mcp=False):
         self.root=Path(root).resolve();self.root.mkdir(parents=True,exist_ok=True)
         self.path=self.root/"evidence.sqlite3";self.ledger=self.root/"predictions.sqlite3"
-        self.lock=RLock()
+        self.lock=RLock();self._active_snapshot=None
         from .model_config import paths
         from .deepseek import MODES
         if deepseek_mode not in MODES or bool(llm_endpoint)!=bool(llm_model):raise ValueError("模型配置无效")
@@ -32,6 +33,7 @@ class Workspace:
             journal.init(db)
             data_cache.init(db)
             research_job.init(db)
+            series_store.init(db)
         if initial or raw:self.save([*(initial or {}).values(),*(raw or {}).values()])
     def save(self,series):
         with self.lock,closing(evidence.connect(self.path)) as db:
@@ -41,18 +43,25 @@ class Workspace:
                 key=(s.ticker,s.basis)
                 if key in keys:raise ValueError("同批次证券及复权口径重复")
                 keys.add(key)
-                digest=evidence.store(db,"series",evidence.series_payload(s));entries.append((s.ticker,s.basis,digest))
-            with db: db.executemany("INSERT INTO active_series VALUES(?,?,?) ON CONFLICT(ticker,basis) DO UPDATE SET digest=excluded.digest",entries)
+                payload=evidence.series_payload(s)
+                digest=evidence.store(db,"series",payload);entries.append((s.ticker,s.basis,digest,payload))
+            with db:
+                for ticker,basis,digest,payload in entries:
+                    series_store.index(db,digest,payload)
+                    db.execute("INSERT INTO active_series VALUES(?,?,?) ON CONFLICT(ticker,basis) DO UPDATE SET digest=excluded.digest",(ticker,basis,digest))
         return self.catalog()
     def datasets(self):
-        with closing(evidence.connect(self.path)) as db:
-            return {(t,b):restore(evidence.load(db,d)["value"]) for t,b,d in db.execute("SELECT ticker,basis,digest FROM active_series ORDER BY ticker,basis")}
+        snap=self._active_snapshot if self._active_snapshot is not None else series_store.snapshot(self.path)
+        return dict(series_store.SeriesView(self.path,snap,restore))
     def catalog(self):
-        return [{"symbol":t,"basis":b,"as_of":s.as_of.isoformat(),"last_bar":s.bars[-1].day.isoformat(),"source":s.source,"dataset_version":s.dataset_version,"bars":len(s.bars),"missing_suspended_sessions":len(s.missing_suspended_sessions),"asset_type":s.asset_type,"frequency":"day","volume_unit":"share","amount_unit":"CNY","coverage_status":"gap_or_stale" if s.missing_suspended_sessions or s.bars[-1].day!=s.as_of else "observed_to_cutoff","version_status":"unknown" if s.dataset_version=="unknown" else "identified"} for (t,b),s in self.datasets().items()]
+        return [meta for _,meta in series_store.snapshot(self.path).values()]
     def workbench(self,basis="hfq"):
         if basis not in ("hfq","qfq","raw"):raise ValueError("复权口径无效")
-        ds=self.datasets()
-        return Workbench({t:s for (t,b),s in ds.items() if b==basis and s.asset_type=="stock"},{t:s for (t,b),s in ds.items() if b=="raw" and s.asset_type=="stock"},{t:s for (t,b),s in ds.items() if s.asset_type=="index"})
+        snap=self._active_snapshot if self._active_snapshot is not None else series_store.snapshot(self.path)
+        def view(kind,price_basis):
+            return series_store.SeriesView(self.path,{t:item for (t,b),item in snap.items()
+                if item[1]["asset_type"]==kind and b==price_basis},restore)
+        return Workbench(view("stock",basis),view("stock","raw"),view("index","raw"))
     def dispatch(self,name,args):
         if not isinstance(args,dict) or not isinstance(name,str):raise ValueError("操作或参数无效")
         if name=="task-submit":return research_job.submit(self.path,args["action"],args["arguments"],args.get("timeout_seconds",180))
@@ -69,13 +78,19 @@ class Workspace:
                 from .model_config import status
                 return status(self.config["kronos_checkout"],self.config["model_dir"])
             with closing(evidence.connect(self.path)) as db:
-                started=journal.now();request=journal.begin(db,name,args)
+                prior=self._active_snapshot
+                snap=prior if prior is not None else series_store.snapshot(self.path)
+                refs=[{"symbol":t,"basis":b,"digest":item[0]} for (t,b),item in snap.items()]
+                started=journal.now();request=journal.begin(db,name,args,series_refs=refs)
+                self._active_snapshot=snap
                 try:
                     result=self._dispatch(name,args)
                     evidence.canonical(result)
                 except Exception as exc:
                     journal.finish(db,name,started,request,error=exc)
                     raise
+                finally:
+                    self._active_snapshot=prior
                 ident,digest=journal.finish(db,name,started,request,result=result)
             return {**result,"evidence_digest":digest,"run_id":ident} if isinstance(result,dict) else result
     def _dispatch(self,name,args):
@@ -93,7 +108,7 @@ class Workspace:
                 if not 1<=len(days)<=60 or days!=sorted(set(days)):raise ValueError("日期列表须严格递增，最多60个")
                 if a["provider"]=="baostock":
                     from .baostock_session import BaoStockSession
-                    with BaoStockSession(log=lambda message:print(message,flush=True)) as session:
+                    with BaoStockSession(log=lambda message:print(message,file=sys.stderr,flush=True)) as session:
                         rows=[baostock_members(a["index"],d,session=session) for d in days]
                 elif a["provider"]=="cnequity":
                     if not self.config["cne_url"]:raise ValueError("启动时尚未配置 CNEquity")
