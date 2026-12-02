@@ -331,7 +331,7 @@ class Workspace:
                 if not self.config["model_dir"]:raise ValueError("启动时尚未配置已获授权的本地模型")
                 return fingpt_local(a["texts"],self.config["model_dir"])
             w=self.workbench(basis)
-            if name in ("analyze","technical","screen","backtest","walkforward","portfolio","forecast"):
+            if name in ("analyze","technical","screen","backtest","walkforward","portfolio","forecast","daily-signals"):
                 result=w.dispatch(name,a)
             elif name=="portfolio-backtest":
                 from .portfolio_execution import from_payload

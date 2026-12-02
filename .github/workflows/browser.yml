@@ -2,7 +2,8 @@ name: 浏览器端到端验收
 on:
   push:
     branches: ["integration/**"]
-    paths: ["alphastock/static/**","alphastock/web.py","alphastock/workspace.py","scripts/browser_probe.py",".github/workflows/browser.yml"]
+    paths: ["alphastock/static/**","alphastock/web.py","alphastock/asgi.py","alphastock/contracts.py","alphastock/workspace.py","scripts/browser_probe.py",".github/workflows/browser.yml"]
+  pull_request:
   workflow_dispatch:
 permissions:
   contents: read

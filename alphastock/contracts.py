@@ -13,11 +13,12 @@ RESEARCH_FIELDS={"ticker":S,"as_of":S,"basis":S,"benchmark":S,"sector":S,"start"
                  "prediction_run_ids":{"type":"array","items":I},
                  "evidence_run_ids":{"type":"array","items":I}}
 TOOLS=[
+ {"name":"daily-signals","description":"上游日线数值条件编译及逐日信号验证","inputSchema":_schema({"ticker":S,"as_of":S,"conditions":OBJ_LIST},["ticker","conditions"])},
  {"name":"technical","description":"直接移植的量价因子与通道分析，原始VWAP独立","inputSchema":_schema({"ticker":S,"as_of":S},["ticker"])},
  {"name":"forecast","description":"历史非重叠收益区间基准预测；不是校准概率","inputSchema":_schema({"ticker":S,"as_of":S,"horizon":I},["ticker"])},
  {"name":"catalog","description":"查看可研究证券、行情截止日期及复权口径","inputSchema":_schema({})},
  {"name":"analyze","description":"技术指标、因果波段、候选浪型、股性及基准共振","inputSchema":_schema({"ticker":S,"as_of":S,"benchmark":S,"sector":S},["ticker"])},
- {"name":"screen","description":"对已加载的股票池进行价格因子筛选","inputSchema":_schema({"as_of":S,"limit":I})},
+ {"name":"screen","description":"对已加载的股票池进行价格因子筛选","inputSchema":_schema({"as_of":S,"limit":I,"conditions":OBJ_LIST})},
  {"name":"backtest","description":"研究用均线次日开盘回测，需明确原始行情及成交证据","inputSchema":_schema({"ticker":S,"as_of":S,"short":I,"long":I,"configuration":{"type":"object"}},["ticker"])},
  {"name":"walkforward","description":"独立滚动样本外检验","inputSchema":_schema({"ticker":S,"as_of":S,"train":I,"test":I,"configuration":{"type":"object"}},["ticker"])},
  {"name":"portfolio","description":"复权价格组合风险研究","inputSchema":_schema({"weights":{"type":"object","additionalProperties":{"type":"number"}},"as_of":S,"benchmark":S},["weights"])}
@@ -121,7 +122,7 @@ DESKTOP_TOOLS=[
  _tool("evaluate","核验预测结果",{"ticker":S,"basis":S,"as_of":S,"prediction_id":I},["ticker","prediction_id"]),
  _tool("sina-hfq","按原始价生成后复权",{"ticker":S,"as_of":S},["ticker"])
 ]
-PRICE_ACTIONS={"technical","forecast","analyze","screen","backtest","walkforward","portfolio","portfolio-backtest","model-predict","wave-validation","wave-calibration"}
+PRICE_ACTIONS={"daily-signals","technical","forecast","analyze","screen","backtest","walkforward","portfolio","portfolio-backtest","model-predict","wave-validation","wave-calibration"}
 def tools_for(workbench,*,desktop=False):
     from copy import deepcopy
     workspace=hasattr(workbench,"workbench")

@@ -14,3 +14,5 @@
 
 ## 统一应用服务
 实际桌面及 Web 启动入口切换 FastAPI/Pydantic/uvicorn 环回服务，原测试适配器保留用于历史回归，复用统一动作契约。CLI workspace-action、MCP、桌面 HTTP 使用共同的参数白名单与类型校验，桌面由 /api/contracts 获取参数契约。严格 JSON、环回 Host、Origin、会话令牌及请求大小校验保留。浏览器验证迁移至真实 ASGI 服务。完整 React/TypeScript 专业页面与流式任务中心仍待实现。
+## 日线策略编译器移植
+固定 MIT 上游 tick-stock-panel custom_signals.py 的 _OP_BUILDERS、_col、build_overlay_expr 和 overlay_missing_columns；严格适配222数值字段与单位。新增 daily-signals、筛选条件及回测 configuration.conditions，复用同一逐日条件面板，按证券偏移，拒绝负偏移，次日开盘撮合。未移植上游外部因子注册、字符串扩展及持久化定义。浏览器验收纳入 PR 工作流。

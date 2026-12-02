@@ -34,12 +34,13 @@
       "mode": "vendored_source",
       "runtime": "a8d1ae58a5e36ed7e6519ef74d93e280678d6a7f",
       "review_sha": "a8d1ae58a5e36ed7e6519ef74d93e280678d6a7f",
-      "local": "alphastock/factors.py; alphastock/minute.py; alphastock/minute_strategy.py",
+      "local": "alphastock/factors.py; alphastock/minute.py; alphastock/minute_strategy.py; alphastock/daily_signals.py",
       "vendored_files": [
-        "alphastock/vendor/tsp_intraday_features.py"
+        "alphastock/vendor/tsp_intraday_features.py",
+        "alphastock/vendor/tsp_daily_overlay.py"
       ],
       "redistribution": "blocked_pending_review",
-      "note": "复用 MIT 工作台的分时特征源码，只改时区导入；Tivelo 保持独立。分钟委托及撮合使用 222 研究内核。",
+      "note": "复用 MIT 工作台的分时特征源码，只改时区导入；Tivelo 保持独立。分钟委托及撮合使用 222 研究内核。 日线数值条件复用原生 Polars 编译函数及按证券日期偏移，适配本地已物化指标。",
       "license_file": "alphastock/vendor/LICENSE.tick-stock-panel"
     },
     {

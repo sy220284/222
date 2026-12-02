@@ -40,8 +40,19 @@ class Workbench:
         s=self._get(ticker,as_of)
         raw=self.raw.get(s.ticker)
         return technical_snapshot(s,raw.prefix(s.as_of) if raw is not None else None)
-    def screen(self,as_of=None,limit=20):
-        return screen([self._get(t,as_of) for t in self.adjusted],limit)
+    def screen(self,as_of=None,limit=20,conditions=None):
+        pool=[self._get(t,as_of) for t in self.adjusted]
+        result=screen(pool,limit if conditions is None else 1000)
+        if conditions is not None:
+            from .daily_signals import evaluate
+            evaluated=evaluate(pool,conditions)
+            latest={r['symbol']:r for r in evaluated['rows'] if r['day']==result['as_of']}
+            result['picks']=[r for r in result['picks'] if latest.get(r['symbol'],{}).get('matched')][:limit]
+            result['conditions']=conditions;result['condition_algorithm']=evaluated['algorithm']
+        return result
+    def daily_signals(self,ticker,conditions,as_of=None):
+        from .daily_signals import evaluate
+        return evaluate([self._get(ticker,as_of)],conditions)
     def _pair(self,ticker,as_of):
         s=self._get(ticker,as_of)
         raw=self.raw.get(s.ticker)
@@ -50,11 +61,17 @@ class Workbench:
     def backtest(self,ticker,as_of=None,short=5,long=20,configuration=None):
         from .settlement import CorporateAction
         cfg=dict(configuration or {})
-        if not set(cfg)<={"actions","execution"}:raise ValueError("未知回测配置")
+        if not set(cfg)<={"actions","execution","conditions"}:raise ValueError("未知回测配置")
         opts=dict(cfg.get("execution",{}))
         if not set(opts)<={"capital","commission","stamp","slippage","max_open_participation","transfer","dividend_tax_mode"}:raise ValueError("未知撮合参数")
         raw,s=self._pair(ticker,as_of)
-        return run(raw,s,ma_cross(s,short,long),actions=[CorporateAction.from_payload(e) for e in cfg.get("actions",[])],**opts)
+        from .daily_signals import targets
+        signal=targets(s,cfg["conditions"]) if "conditions" in cfg else ma_cross(s,short,long)
+        result=run(raw,s,signal,actions=[CorporateAction.from_payload(e) for e in cfg.get("actions",[])],**opts)
+        if "conditions" in cfg:
+            from .daily_signals import UPSTREAM
+            result["signal_definition"]={"algorithm":UPSTREAM,"conditions":cfg["conditions"]}
+        return result
     def walkforward(self,ticker,as_of=None,train=120,test=30,configuration=None):
         from .settlement import CorporateAction
         cfg=dict(configuration or {})
@@ -70,7 +87,7 @@ class Workbench:
         return historical_distribution(self._get(ticker,as_of),horizon)
     def dispatch(self,name,arguments):
         # No arbitrary methods, file paths, subprocesses or order submission.
-        methods={"catalog":self.catalog,"analyze":self.analyze,"technical":self.technical,"screen":self.screen,"backtest":self.backtest,
+        methods={"catalog":self.catalog,"daily-signals":self.daily_signals,"analyze":self.analyze,"technical":self.technical,"screen":self.screen,"backtest":self.backtest,
                  "walkforward":self.walkforward,"portfolio":self.portfolio,"forecast":self.forecast}
         if name not in methods: raise ValueError("未知或未授权工具")
         return methods[name](**arguments)
