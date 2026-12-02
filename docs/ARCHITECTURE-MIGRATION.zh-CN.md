@@ -16,3 +16,6 @@
 实际桌面及 Web 启动入口切换 FastAPI/Pydantic/uvicorn 环回服务，原测试适配器保留用于历史回归，复用统一动作契约。CLI workspace-action、MCP、桌面 HTTP 使用共同的参数白名单与类型校验，桌面由 /api/contracts 获取参数契约。严格 JSON、环回 Host、Origin、会话令牌及请求大小校验保留。浏览器验证迁移至真实 ASGI 服务。完整 React/TypeScript 专业页面与流式任务中心仍待实现。
 ## 日线策略编译器移植
 固定 MIT 上游 tick-stock-panel custom_signals.py 的 _OP_BUILDERS、_col、build_overlay_expr 和 overlay_missing_columns；严格适配222数值字段与单位。新增 daily-signals、筛选条件及回测 configuration.conditions，复用同一逐日条件面板，按证券偏移，拒绝负偏移，次日开盘撮合。未移植上游外部因子注册、字符串扩展及持久化定义。浏览器验收纳入 PR 工作流。
+
+## 本地专项模型资源中心
+工作区 Kronos、FinGPT 显式推理改走独立计算进程，进程按需启动、同一实例最多常驻一个模型，重复推理复用已加载权重，切换模型释放进程，超时或显式错误清理，桌面/MCP退出关闭。计算进程仅接受固定推理或状态请求，不是派生代理。真实 Kronos 验收增加连续两次推理仅加载一次验证。通用 GPU 显存预算、多工作区统一资源调度及 FinGPT 常驻实源复验仍待完成；不改变模型准入标准。

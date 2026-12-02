@@ -104,4 +104,6 @@ def serve(workbench,port=8765,open_browser=False):
         print(url,flush=True)
         if open_browser:
             Thread(target=webbrowser.open,args=(url,),daemon=True).start()
-        server.run(sockets=[sock])
+        try:server.run(sockets=[sock])
+        finally:
+            if hasattr(workbench,"model_center"):workbench.model_center.close()

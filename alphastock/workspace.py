@@ -27,6 +27,8 @@ class Workspace:
         if deepseek_mode not in MODES or bool(llm_endpoint)!=bool(llm_model):raise ValueError("模型配置无效")
         kronos_checkout,model_dir=paths(kronos_checkout,model_dir)
         self.config=dict(cne_url=cne_url,kronos_checkout=kronos_checkout,model_dir=model_dir,llm_endpoint=llm_endpoint,llm_model=llm_model,deepseek_mode=deepseek_mode)
+        from .model_center import ModelCenter
+        self.model_center=ModelCenter(kronos_checkout,model_dir)
         self.allow_cloud_mcp=bool(allow_cloud_mcp)
         self.allow_data_mcp=bool(allow_data_mcp)
         with closing(evidence.connect(self.path)) as db:
@@ -78,7 +80,7 @@ class Workspace:
         if name=="catalog":return self.catalog()
         if name=="model-status":
             from .model_config import status
-            return status(self.config["kronos_checkout"],self.config["model_dir"])
+            return {**status(self.config["kronos_checkout"],self.config["model_dir"]),"local_resource_center":self.model_center.status()}
         with self.lock:
             with closing(evidence.connect(self.path)) as db:
                 prior=self._active_snapshot
@@ -327,9 +329,8 @@ class Workspace:
                 from .deepseek import sentiment
                 return sentiment(a["texts"],a.get("mode",self.config["deepseek_mode"]))
             if name=="fingpt":
-                from .model_runtime import fingpt_local
                 if not self.config["model_dir"]:raise ValueError("启动时尚未配置已获授权的本地模型")
-                return fingpt_local(a["texts"],self.config["model_dir"])
+                return self.model_center.fingpt(a["texts"])
             w=self.workbench(basis)
             if name in ("analyze","technical","screen","backtest","walkforward","portfolio","forecast","daily-signals"):
                 result=w.dispatch(name,a)
@@ -393,9 +394,8 @@ class Workspace:
                 model_id=register(self.root,model,report)
                 result={"model_id":model_id,"evaluation":report,"predictions":[predict(model,s,report) for s in w.adjusted.values() if s.bars[-1].day==s.as_of]}
             elif name=="kronos":
-                from .model_runtime import kronos
                 if not self.config["kronos_checkout"]:raise ValueError("启动时尚未配置已审查的 Kronos 源码")
-                result=kronos(w._get(a["ticker"],a.get("as_of")),[date.fromisoformat(x) for x in a["future_sessions"]],self.config["kronos_checkout"],a.get("paths",10))
+                result=self.model_center.kronos(w._get(a["ticker"],a.get("as_of")),[date.fromisoformat(x) for x in a["future_sessions"]],a.get("paths",10))
             elif name in ("research","deepseek-research"):
                 from .research import archived_data,build,synthesize,synthesize_deepseek
                 selected=a.get("sources",[])
