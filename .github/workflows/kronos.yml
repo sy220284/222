@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: ['integration/**']
-    paths: ['.github/workflows/kronos.yml','scripts/kronos_probe.py','alphastock/model_runtime.py']
+    paths: ['.github/workflows/kronos.yml','scripts/kronos_probe.py','alphastock/model_runtime.py','alphastock/model_config.py','pyproject.toml']
 permissions:
   contents: read
 jobs:
@@ -16,9 +16,9 @@ jobs:
         with:
           python-version: '3.11'
       - run: |
-          git clone --no-checkout https://github.com/shiyu-coder/Kronos.git "$RUNNER_TEMP/kronos"
-          git -C "$RUNNER_TEMP/kronos" checkout 67b630e67f6a18c9e9be918d9b4337c960db1e9a
-          python -m pip install -e .
           python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
-          python -m pip install -r "$RUNNER_TEMP/kronos/requirements.txt"
+          python -m pip install -e '.[kronos]'
+          python -m pip check
+          alphastock prepare-kronos --kronos-checkout "$RUNNER_TEMP/kronos"
+          alphastock model-status
       - run: python scripts/kronos_probe.py "$RUNNER_TEMP/kronos"

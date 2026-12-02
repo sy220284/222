@@ -25,3 +25,5 @@ DeepSeek固定官方HTTPS接口，禁止重定向、限制输入与输出预算�
 官方参考：https://api-docs.deepseek.com/zh-cn/api/create-chat-completion/ 、https://api-docs.deepseek.com/zh-cn/guides/json_mode/ 、https://api-docs.deepseek.com/zh-cn/guides/thinking_mode/ 。
 
 P5真实成本、全市场/退市覆盖与准入门槛保持不变；P6—P10遵循顺序门禁。FinGPT原生运行成功记录保留，FinGPT/PPO可选不再成为普通用户配置前置。三端安装部署须独立验收。
+
+真实DeepSeek验证：配置仓库Actions Secret DEEPSEEK_API_KEY后，手动运行“DeepSeek云端实源接口验收”；两次真实API请求检查分类与证据输出，样本文本明确为合成合同测试，不代表真实市场准确率。无需把API Key写入PR、命令或源码。Kronos专项使用同一公开安装入口与固定权重执行。

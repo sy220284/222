@@ -23,6 +23,11 @@ with tempfile.TemporaryDirectory() as tmp:
                 page=browser.new_page(viewport={"width":1280,"height":900})
                 page.goto(f"http://127.0.0.1:{server.server_port}")
                 page.get_by_text("工作区已加载",exact=True).wait_for()
+                page.get_by_role("button",name="模型配置与可用性",exact=True).click()
+                page.get_by_role("button",name="执行研究").click()
+                page.get_by_text("操作完成",exact=True).wait_for()
+                assert page.locator("#content").get_by_text("DeepSeek",exact=True).count()>0
+                assert page.locator("#content").get_by_text("Ridge",exact=True).count()>0
                 page.get_by_role("button",name="导入 CSV",exact=True).click()
                 page.locator("#asof").fill(d.isoformat())
                 page.locator('input[type=file]').set_input_files(str(fixture))

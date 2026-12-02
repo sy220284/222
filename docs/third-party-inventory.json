@@ -233,7 +233,7 @@
       "local": "alphastock/model_runtime.py; alphastock/fingpt_native.py",
       "vendored_files": [],
       "redistribution": "blocked_pending_review",
-      "note": "FinGPT官方Falcon-7B多任务LoRA固定版本，原始权重摘要核验、安全张量转换、PEFT原生加载及情绪输出；真实专项尚待结果，中文标注验收另计。"
+      "note": "FinGPT官方Falcon-7B固定版本；真实原生运行46652824703成功。可选本地专项；中文A股独立标注评估未完成，保持分发阻断。"
     },
     {
       "repo": "AI4Finance-Foundation/FinRL",
@@ -525,6 +525,94 @@
       "source": "https://github.com/huggingface/huggingface_hub",
       "tested": null,
       "redistribution": "blocked_pending_review"
+    },
+    {
+      "name": "numpy",
+      "spec": "numpy",
+      "groups": [
+        "kronos"
+      ],
+      "license": "BSD-3-Clause",
+      "source": "https://github.com/numpy/numpy",
+      "tested": null,
+      "redistribution": "blocked_pending_review"
+    },
+    {
+      "name": "pandas",
+      "spec": "pandas==2.2.2",
+      "groups": [
+        "kronos"
+      ],
+      "license": "BSD-3-Clause",
+      "source": "https://github.com/pandas-dev/pandas",
+      "tested": null,
+      "redistribution": "blocked_pending_review"
+    },
+    {
+      "name": "torch",
+      "spec": "torch>=2.0.0",
+      "groups": [
+        "kronos"
+      ],
+      "license": "BSD-3-Clause",
+      "source": "https://github.com/pytorch/pytorch",
+      "tested": null,
+      "redistribution": "blocked_pending_review"
+    },
+    {
+      "name": "einops",
+      "spec": "einops==0.8.1",
+      "groups": [
+        "kronos"
+      ],
+      "license": "MIT",
+      "source": "https://github.com/arogozhnikov/einops",
+      "tested": null,
+      "redistribution": "blocked_pending_review"
+    },
+    {
+      "name": "huggingface-hub",
+      "spec": "huggingface-hub==0.33.1",
+      "groups": [
+        "kronos"
+      ],
+      "license": "Apache-2.0",
+      "source": "https://github.com/huggingface/huggingface_hub",
+      "tested": null,
+      "redistribution": "blocked_pending_review"
+    },
+    {
+      "name": "matplotlib",
+      "spec": "matplotlib==3.9.3",
+      "groups": [
+        "kronos"
+      ],
+      "license": "Matplotlib license (PSF-based)",
+      "source": "https://github.com/matplotlib/matplotlib",
+      "tested": null,
+      "redistribution": "blocked_pending_review"
+    },
+    {
+      "name": "tqdm",
+      "spec": "tqdm==4.67.1",
+      "groups": [
+        "kronos"
+      ],
+      "license": "MPL-2.0 / MIT",
+      "source": "https://github.com/tqdm/tqdm",
+      "tested": null,
+      "redistribution": "blocked_pending_review"
+    },
+    {
+      "name": "safetensors",
+      "spec": "safetensors==0.6.2",
+      "groups": [
+        "kronos"
+      ],
+      "license": "Apache-2.0",
+      "source": "https://github.com/huggingface/safetensors",
+      "tested": null,
+      "redistribution": "blocked_pending_review"
     }
   ],
   "external_runtime": [
@@ -569,6 +657,12 @@
       "revision": null,
       "source": "https://github.com/microsoft/playwright-python",
       "license": "Apache-2.0; CI-only; resolved versions recorded"
+    },
+    {
+      "name": "DeepSeek API",
+      "revision": null,
+      "source": "https://api-docs.deepseek.com/api/create-chat-completion/",
+      "license": "external API; user authorization and provider terms; no bundled weights"
     }
   ],
   "data_sources": [
