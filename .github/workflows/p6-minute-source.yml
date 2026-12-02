@@ -2,7 +2,7 @@ name: P6公开历史分钟源独立实证
 on:
   push:
     branches: ['integration/**']
-    paths: ['.github/workflows/p6-minute-source.yml','scripts/probe_minute_snapshot.py','scripts/probe_ranked_minute.py','alphastock/minute_snapshot.py','alphastock/minute.py','alphastock/minute_strategy.py','alphastock/intraday_rules.py','alphastock/vendor/tsp_intraday_features.py','tests/test_upstream_workflows.py']
+    paths: ['.github/workflows/p6-minute-source.yml','scripts/probe_minute_snapshot.py','scripts/probe_ranked_minute.py','alphastock/minute_snapshot.py','alphastock/minute.py','alphastock/minute_strategy.py','alphastock/intraday_rules.py','alphastock/vendor/tsp_intraday_features.py','tests/test_upstream_workflows.py','alphastock/local_research.py','alphastock/series_store.py']
   workflow_dispatch:
 permissions:
   contents: read
