@@ -4,7 +4,7 @@ from contextlib import closing
 from alphastock import evidence
 from pathlib import Path
 from alphastock.data import CNEquity
-from alphastock.model_registry import load
+from alphastock.model_registry import load,record_cost_assessment,effective_admission
 from alphastock.p5_cost import evaluate_lake
 from probe_p5_dated import load_inputs
 
@@ -27,11 +27,13 @@ def main():
         from alphastock.tushare_execution import TushareExecution
         with TushareExecution(universe,calendar,log=lambda s:print(s,flush=True)) as client:
             result=evaluate_lake(client,model,report,universe,snapshots,calendar,archive=archive,provider=args.provider)
-    result={"model_id":old["model_id"],"evaluation":result}
+    assessment_id=record_cost_assessment(root/"models",old["model_id"],result,root/"cost-evidence.sqlite3")
+    result={"model_id":old["model_id"],"assessment_id":assessment_id,"evaluation":result,
+            "effective_admission":effective_admission(root/"models",old["model_id"])}
     (root/"cost-report.json").write_text(json.dumps(result,ensure_ascii=False,allow_nan=False),encoding="utf-8")
     e=result["evaluation"]
     print(json.dumps({"model_id":old["model_id"],"strategy_return":e["strategy"]["net_return"],
                       "baseline_return":e["equal_weight_baseline"]["net_return"],"net_excess_return":e["net_excess_return"],
-                      "admission":e["model_admission_after_cost"],"symbols":len(e["execution_evidence"]["symbols"])},ensure_ascii=False),flush=True)
+                      "admission":result["effective_admission"],"assessment_id":assessment_id,"symbols":len(e["execution_evidence"]["symbols"])},ensure_ascii=False),flush=True)
 
 if __name__=="__main__":main()

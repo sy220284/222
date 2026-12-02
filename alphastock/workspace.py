@@ -189,7 +189,7 @@ class Workspace:
                 provider=a.get("provider","cnequity")
                 if provider not in ("cnequity","tushare-baostock"):raise ValueError("未知执行证据供应商")
                 if provider=="cnequity" and not self.config["cne_url"]:raise ValueError("需要配置CNEquity数据湖，或明确选择tushare-baostock直连方案")
-                from .model_registry import load
+                from .model_registry import load,record_cost_assessment,effective_admission
                 from .p5_cost import evaluate_lake
                 with closing(evidence.connect(self.path)) as db:
                     receipt=journal.detail(db,a["model_run_id"])
@@ -212,7 +212,9 @@ class Workspace:
                     from .tushare_execution import TushareExecution
                     with TushareExecution(universe,cal["result"],log=lambda _:None) as client:
                         result=evaluate_lake(client,model,report,universe,members["result"]["snapshots"],cal["result"],archive=archive,provider=provider,**a.get("parameters",{}))
-                return {"model_id":ident,"model_run_id":a["model_run_id"],"evaluation":result}
+                assessment_id=record_cost_assessment(self.root,ident,result,self.path)
+                return {"model_id":ident,"model_run_id":a["model_run_id"],"assessment_id":assessment_id,
+                        "evaluation":result,"effective_admission":effective_admission(self.root,ident)}
             if name=="models":
                 from .model_registry import catalog
                 return catalog(self.root)

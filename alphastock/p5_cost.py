@@ -69,6 +69,8 @@ def evaluate_lake(client,model,report,universe,snapshots,calendar,*,top_k=5,capi
     raw={};adjusted={};actions={};source_evidence={}
     for t in names:
         r,a=client.execution_pair(t,start,end)
+        if (r.ticker,a.ticker)!=(t,t) or (r.basis,a.basis)!=("raw","hfq") or r.as_of!=end or a.as_of!=end or any(s.bars[0].day!=start or s.bars[-1].day!=end or s.missing_suspended_sessions for s in (r,a)):
+            raise ValueError("执行证据须精确覆盖冻结成本区间："+t)
         if r.source!=execution_source:raise ValueError("缺少实际限价与交易状态证据："+t)
         if any(b.suspended is False and not b.unlimited and (b.high>b.limit_up+0.00001 or b.low<b.limit_down-0.00001) for b in r.bars if b.limit_up is not None and b.limit_down is not None):
             raise ValueError("实际行情与限价冲突："+t)

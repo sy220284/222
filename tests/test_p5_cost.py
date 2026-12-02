@@ -1,4 +1,8 @@
-import unittest,tempfile
+import unittest,tempfile,copy
+from pathlib import Path
+from contextlib import closing
+from alphastock import evidence
+from alphastock.model_registry import record_cost_assessment,effective_admission,catalog
 from datetime import date,timedelta
 from dataclasses import replace
 from alphastock.domain import Bar,Series
@@ -54,6 +58,33 @@ class TestP5Cost(unittest.TestCase):
         self.assertEqual(r["decision_dates"],2)
         self.assertEqual(r["execution_evidence"]["symbols"],sorted(names))
         self.assertTrue(r["strategy"]["orders"])
+        # Fixture-only regression: store the exact execution inputs, then verify
+        # immutable model assessment propagation. No actual-provider claim.
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td);execution_db=root/"cost.sqlite"
+            with closing(evidence.connect(root/"registry.sqlite3")) as db:
+                ident=evidence.store(db,"trained_model",{"report":{**report,"backend":"ridge"},"artifact":{}})
+            def persist(value):
+                with closing(evidence.connect(execution_db)) as db:return evidence.store(db,"p5_execution_evidence",value)
+            actual=evaluate_lake(c,Model(),report,u,snaps,cal,top_k=1,archive=persist)
+            self.assertEqual(effective_admission(root,ident)["cost_validation"],"unverified")
+            key=record_cost_assessment(root,ident,actual,execution_db)
+            self.assertEqual(key,record_cost_assessment(root,ident,actual,execution_db))
+            self.assertEqual(len(catalog(root)[0]["admission"]["cost_assessments"]),1)
+            negative=copy.deepcopy(actual)
+            negative["strategy"]["net_return"]=negative["equal_weight_baseline"]["net_return"]-.01
+            negative["net_excess_return"]=negative["strategy"]["net_return"]-negative["equal_weight_baseline"]["net_return"]
+            record_cost_assessment(root,ident,negative,execution_db)
+            result=effective_admission(root,ident)
+            self.assertEqual(result["status"],"rejected")
+            self.assertEqual(result["cost_validation"],"failed")
+            self.assertFalse(result["production_allowed"])
+            self.assertEqual(catalog(root)[0]["admission"],result)
+            bad=copy.deepcopy(actual);bad["evidence"]["raw_digests"][names[0]]="wrong"
+            with self.assertRaises(ValueError):record_cost_assessment(root,ident,bad,execution_db)
+            with closing(evidence.connect(root/"registry.sqlite3")) as db:
+                self.assertNotIn("cost_benchmark",evidence.load(db,ident)["value"]["report"])
+
         with self.assertRaises(ValueError):frozen_inputs([replace(u[0],source="changed"),*u[1:]],snaps,report)
         with self.assertRaises(ValueError):frozen_inputs(u,snaps[:1],report)
     def test_offline_no_new_requests(self):

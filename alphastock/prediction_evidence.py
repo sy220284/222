@@ -4,7 +4,7 @@ from . import evidence,journal
 
 FIELDS={
     "forecast":("model","horizon","reference","lower","median","upper","direction","samples","historical_positive_fraction","limitations"),
-    "model-predict":("model","horizon","predicted_return","reference","lower","upper","direction","warning"),
+    "model-predict":("model","horizon","predicted_return","reference","lower","upper","direction","warning","admission"),
     "kronos":("source","distribution","revisions","limitations")
 }
 
