@@ -41,12 +41,18 @@ def create_app(workbench,port):
         response=await call_next(request)
         for k,v in HEADERS.items():response.headers[k]=v
         return response
+    static_root=files("alphastock").joinpath("static","react")
     @app.get("/")
-    @app.get("/app.js")
-    @app.get("/style.css")
-    def static(request:Request):
-        name,media={"/":("index.html","text/html"),"/app.js":("app.js","text/javascript"),"/style.css":("style.css","text/css")}[request.url.path]
-        return Response(files("alphastock").joinpath("static",name).read_bytes(),media_type=media,headers=HEADERS)
+    def index():
+        return Response(static_root.joinpath("index.html").read_bytes(),media_type="text/html",headers=HEADERS)
+    @app.get("/assets/{name}")
+    def asset(name:str):
+        import re
+        if not re.fullmatch(r"[A-Za-z0-9_.-]+\.(js|css)",name) or ".." in name:
+            return json({"error":"未知资产"},404)
+        path=static_root.joinpath("assets",name)
+        if not path.is_file():return json({"error":"未知资产"},404)
+        return Response(path.read_bytes(),media_type="text/javascript" if name.endswith(".js") else "text/css",headers=HEADERS)
     @app.get("/api/session")
     def session():return json({"token":token})
     @app.get("/api/contracts")

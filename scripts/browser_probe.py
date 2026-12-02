@@ -4,7 +4,6 @@ from alphastock.asgi import bind,server_for
 from time import monotonic,sleep
 from datetime import date,timedelta
 from pathlib import Path
-from alphastock.web import make_handler
 from alphastock.workspace import Workspace
 from playwright.sync_api import sync_playwright
 
@@ -27,6 +26,8 @@ with tempfile.TemporaryDirectory() as tmp:
             with sync_playwright() as p:
                 browser=p.chromium.launch(headless=True)
                 page=browser.new_page(viewport={"width":1280,"height":900})
+                errors=[]
+                page.on("pageerror",lambda error: errors.append(str(error)))
                 page.goto(f"http://127.0.0.1:{port}")
                 page.get_by_text("工作区已加载",exact=True).wait_for()
                 page.get_by_role("button",name="模型配置与可用性",exact=True).click()
@@ -43,7 +44,8 @@ with tempfile.TemporaryDirectory() as tmp:
                 page.get_by_role("button",name="技术与波浪",exact=True).click()
                 page.get_by_role("button",name="执行研究").click()
                 page.get_by_text("操作完成",exact=True).wait_for()
-                assert page.locator("canvas").count()==1
+                page.get_by_label("可缩放交互K线图").locator("canvas").first.wait_for(state="visible")
+                assert page.locator("script[src*=workbench]").count()==1
                 page.get_by_role("button",name="记录预测",exact=True).click()
                 page.get_by_role("button",name="执行研究").click()
                 page.get_by_text("操作完成",exact=True).wait_for()
@@ -66,6 +68,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 page.locator('input[name="id"]').fill("1")
                 page.get_by_role("button",name="执行研究").click()
                 page.get_by_text("操作完成",exact=True).wait_for()
+                assert not errors,errors
                 page.set_viewport_size({"width":390,"height":844})
                 assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
                 browser.close()

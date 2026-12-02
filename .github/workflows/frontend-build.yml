@@ -3,6 +3,8 @@ on:
   push:
     branches: ['integration/**']
     paths: ['frontend/**','.github/workflows/frontend-build.yml']
+  pull_request:
+    paths: ['frontend/**','alphastock/static/react/**','.github/workflows/frontend-build.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -15,26 +17,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: 安装并构建
+      - name: 锁定依赖构建并核对交付资产
         working-directory: frontend
         run: |
-          if [ -f package-lock.json ]; then npm ci; else npm install --no-audit --no-fund; fi
+          npm ci --no-audit --no-fund
           npm run build
-      - name: 输出首次锁文件和构建资产
-        run: |
-          python - <<'PY'
-          import base64
-          from pathlib import Path
-          paths=[Path('frontend/package-lock.json'),*sorted(Path('frontend/dist').rglob('*'))]
-          for p in paths:
-              if not p.is_file():continue
-              content=base64.b64encode(p.read_bytes()).decode()
-              for i in range(0,len(content),12000):
-                  print('FRONTEND_ASSET|'+str(p)+'|'+str(i//12000)+'|'+content[i:i+12000],flush=True)
-          PY
+          diff -qr dist ../alphastock/static/react
       - uses: actions/upload-artifact@v4
         with:
           name: desktop-frontend
-          path: |
-            frontend/package-lock.json
-            frontend/dist/
+          path: frontend/dist/

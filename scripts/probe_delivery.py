@@ -53,8 +53,10 @@ def desktop_request(executable, workspace, query, env, cwd):
             if not url.startswith("http://127.0.0.1:"):
                 raise RuntimeError("桌面启动入口没有返回本机地址")
             with urlopen(url + "/", timeout=5) as response:
-                if b"AlphaStock" not in response.read():
+                if b"/assets/workbench.js" not in response.read():
                     raise RuntimeError("安装制品缺少桌面界面资源")
+            with urlopen(url + "/assets/workbench.js", timeout=5) as response:
+                if len(response.read()) < 10000:raise RuntimeError("安装制品缺少React工作台编译资产")
             with urlopen(url + "/api/session", timeout=5) as response:
                 token = json.load(response)["token"]
             request = Request(url + "/api/action", json.dumps({"action": "research", "args": query}).encode(),

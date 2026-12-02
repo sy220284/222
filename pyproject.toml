@@ -18,7 +18,7 @@ alphastock-agent = "alphastock.launchers:agent"
 include = ["alphastock*"]
 
 [tool.setuptools.package-data]
-alphastock = ["static/*", "vendor/LICENSE.*", "vendor/seeds/*.json"]
+alphastock = ["static/*", "static/react/*", "static/react/assets/*", "vendor/LICENSE.*", "vendor/seeds/*.json"]
 
 [project.optional-dependencies]
 technical = ["numpy>=1.26,<3", "pandas>=2.2,<4"]

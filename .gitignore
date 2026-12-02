@@ -10,3 +10,5 @@ build/
 data/
 
 .alphastock/
+
+frontend/node_modules/
