@@ -15,9 +15,14 @@ with tempfile.TemporaryDirectory() as tmp:
         d=date(2024,1,1)+timedelta(days=i);p=10+i/100
         lines.append(f"600519.SH,{d},{p},{p},{p},{p},1000")
     fixture.write_text("\n".join(lines),encoding="utf-8")
+    from contextlib import closing
+    from alphastock import evidence
+    workspace=Workspace(root/"work")
+    with closing(evidence.connect(workspace.path)) as db:
+        digest=evidence.store(db,"financial-reconstruction",{"symbol":"600519.SH","rows":[{"symbol":"600519.SH","report_period":"2023-12-31","published_date":"2024-03-01","fixture_value":i} for i in range(3)]})
     with bind() as sock:
         port=sock.getsockname()[1]
-        server=server_for(Workspace(root/"work"),sock)
+        server=server_for(workspace,sock)
         thread=threading.Thread(target=server.run,kwargs={"sockets":[sock]});thread.start()
         try:
             deadline=monotonic()+10
@@ -30,6 +35,17 @@ with tempfile.TemporaryDirectory() as tmp:
                 page.on("pageerror",lambda error: errors.append(str(error)))
                 page.goto(f"http://127.0.0.1:{port}")
                 page.get_by_text("工作区已加载",exact=True).wait_for()
+                page.get_by_role("button",name="冻结证据分页",exact=True).click()
+                page.locator('input[name="digest"]').fill(digest)
+                page.locator('input[name="limit"]').fill("2")
+                page.get_by_role("button",name="执行研究").click()
+                page.get_by_text("1–2 / 3",exact=True).wait_for()
+                page.get_by_role("button",name="下一批证据",exact=True).click()
+                page.get_by_text("3–3 / 3",exact=True).wait_for()
+                page.get_by_role("button",name="上一批证据",exact=True).click()
+                page.get_by_text("1–2 / 3",exact=True).wait_for()
+                page.get_by_role("button",name="财务质量与风险",exact=True).click()
+                assert page.locator('input[name="period"]').count()==1
                 page.get_by_role("button",name="模型配置与可用性",exact=True).click()
                 page.get_by_role("button",name="执行研究").click()
                 page.get_by_text("操作完成",exact=True).wait_for()

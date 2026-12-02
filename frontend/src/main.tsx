@@ -35,17 +35,33 @@ function TaskPanel({task,token}:{task:Obj;token:string}){
  async function action(name:string,args:Obj){try{const x=object(await call(token,name,args));if(name==="task-status"){if(!x.result_digest)throw Error("没有归档结果");setResult(x.result);setMsg("已载入归档结果 "+x.result_digest)}else setState(String(x.state))}catch(e){setMsg(String(e))}}
  return <div className="task-panel"><h3>任务 {id} · {taskLabels[state]||state}</h3><div className="task-actions"><button onClick={()=>void action("task-cancel",{id})} disabled={terminal.has(state)}>取消任务</button><button onClick={()=>void action("task-status",{id,include_result:true})} disabled={state!=="completed"}>查看归档结果</button><button onClick={()=>reconnect(n=>n+1)}>重新连接事件</button></div><ol className="timeline">{events.map(e=><li key={String(e.sequence)}><strong>{taskLabels[String(e.state)]||String(e.state)}</strong><span>{String(e.occurred_at)} {e.error?String(e.error):""}</span></li>)}</ol><p role="status" className="muted">{msg}</p>{result!==undefined&&<Result action={String(task.action||"research")} value={result} token={token}/>}</div>;
 }
+const financialLabels:Record<string,[string,string]>={goodwill_assets:["商誉 / 总资产","%"],goodwill_equity:["商誉 / 净资产","%"],receivables_assets:["应收 / 总资产","%"],receivables_yoy:["应收同比","%"],inventory_yoy:["存货同比","%"],revenue_yoy:["营业收入同比","%"],liabilities_assets:["资产负债率","%"],current_ratio:["流动比率","倍"],cash_current_liabilities:["现金 / 流动负债","倍"],receivables_revenue_cumulative:["应收 / 累计收入","%"],operating_cashflow_net_profit_provider:["经营现金流 / 净利润","倍"],operating_cashflow_revenue_provider:["经营现金流 / 营收","%"],roe_provider:["ROE（供应商口径）","%"],receivables_growth_minus_revenue_growth:["应收增速减营收增速","百分点"]};
+function FinancialRisk({value}:{value:Obj}){
+ const metrics=object(value.metrics);
+ return <section className="research-block"><div className="security-heading"><div><h2>{format(value.symbol)} · 财务风险</h2><p>报告期 {format(value.period)} / 研究截止 {format(value.as_of)} / 同比 {format(value.comparison_period)}</p></div></div><p className="muted">历史披露日期已核对；供应商财务数据可能回填，未证明为严格历史版本。</p><div className="metrics">{Object.entries(financialLabels).map(([key,[label,unit]])=>{const v=metrics[key];return <div className="metric" key={key}><span>{label}</span><strong>{typeof v==="number"?(v*(unit==="倍"?1:100)).toFixed(2)+" "+unit:"未知"}</strong></div>})}</div><h4>原始科目与披露依据（人民币）</h4><div className="scroll"><table><thead><tr><th>报告期</th><th>原始科目</th><th>金额（元）</th><th>已核对披露日</th><th>原公告</th></tr></thead><tbody>{array(value.rows).map((row,i)=><tr key={i}><td>{format(row.period)}</td><td>{format(row.provider_field)}</td><td>{typeof row.value==="number"?row.value.toLocaleString("zh-CN"):"未知"}</td><td>{format(row.published_date)}</td><td>{typeof row.filing_url==="string"&&/^https?:\/\//.test(row.filing_url)?<a href={row.filing_url} target="_blank" rel="noopener noreferrer">查看公告</a>:"—"}</td></tr>)}</tbody></table></div>{Array.isArray(value.limitations)&&<ul>{value.limitations.map((v,i)=><li key={i}>{format(v)}</li>)}</ul>}</section>
+}
+function EvidenceWindow({initial,token}:{initial:Obj;token:string}){
+ const [value,setValue]=useState(initial),[error,setError]=useState(""),[pending,setPending]=useState(false);
+ const limit=Number(initial.request_limit||200);
+ const rows=array(value.rows);
+ async function move(offset:number){
+  setPending(true);setError("");
+  try{const filter=object(initial.filters);const v=object(await call(token,"evidence-window",{digest:initial.digest,section:initial.section,...filter,offset,limit}));setValue(v)}catch(e){setError(String(e))}finally{setPending(false)}
+ }
+ return <section className="research-block"><h3>冻结证据 · {format(value.kind)} / {format(value.section)}</h3><p className="muted">观察日期用于筛选，不能直接认定为信息披露日期或严格历史版本。</p><div className="receipt">摘要 {format(value.digest)} · {format(value.storage)} · 共 {format(value.total)} 条</div><RowTable rows={rows.map(row=>({序号:row.ordinal,...object(row.record)}))}/><div className="pager"><button onClick={()=>void move(Math.max(0,Number(value.offset)-limit))} disabled={pending||Number(value.offset)===0}>上一批证据</button><span>{rows.length?Number(value.offset)+1:0}–{Number(value.offset)+rows.length} / {format(value.total)}</span><button onClick={()=>void move(Number(value.next_offset))} disabled={pending||value.next_offset===null}>下一批证据</button></div>{error&&<p role="alert">{error}</p>}<Evidence value={value}/></section>
+}
 function Result({action,value,token}:{action:string;value:Json;token:string}){
  const x=object(value),rows=Array.isArray(value)?array(value):[],metrics=action==="analyze"?Object.entries(object(x.indicators)).filter(([k])=>["close","ma5","ma20","ma60","rsi14","macd_hist","atr14","volume_ratio20"].includes(k)):Object.entries(x).filter(([,v])=>v===null||typeof v==="number"||typeof v==="boolean");
  const chartRows=action==="daily-window"?array(x.rows):[];
+ if(action==="evidence-window")return <EvidenceWindow initial={x} token={token}/>;
  return <>{x.run_id&&<div className="receipt">研究编号：{String(x.run_id)} · 已归档 {x.evidence_digest?String(x.evidence_digest).slice(0,12):""}</div>}{action.startsWith("task-")&&x.id?<TaskPanel key={String(x.id)} task={x} token={token}/>:<>
- {action==="analyze"&&<StockResearch result={x}/>}
+ {action==="analyze"&&<StockResearch result={x}/>}{action==="financial-risk"&&<FinancialRisk value={x}/>}
  {action!=="analyze"&&metrics.length>0&&<div className="metrics">{metrics.map(([k,v])=><div className="metric" key={k}><span>{k}</span><strong>{format(v)}</strong></div>)}</div>}
  {chartRows.length>0&&<PriceChart rows={chartRows} swings={array(x.confirmed_swings)}/>}
  {array(x.equity).length>0&&<ResultChart rows={array(x.equity)} kind="equity" label="组合净值与资金曲线"/>}
  {array(x.picks).length>0&&<ResultChart rows={array(x.picks)} kind="ranking" label="选股评分"/>}
  {rows.length>0&&<RowTable rows={rows}/>}
- {Object.entries(x).filter(([k,v])=>k!=="chart"&&(action!=="analyze"||!["confirmed_swings","wave_candidates"].includes(k))&&Array.isArray(v)&&array(v).length>0).map(([k,v])=><section className="result-section" key={k}><h3>{k}</h3><RowTable rows={array(v)}/></section>)}</>}
+ {Object.entries(x).filter(([k,v])=>k!=="chart"&&!(action==="financial-risk"&&k==="rows")&&(action!=="analyze"||!["confirmed_swings","wave_candidates"].includes(k))&&Array.isArray(v)&&array(v).length>0).map(([k,v])=><section className="result-section" key={k}><h3>{k}</h3><RowTable rows={array(v)}/></section>)}</>}
  <Evidence value={value}/><button onClick={()=>download(action,value)}>导出完整 JSON</button></>;
 }
 function fieldsFor(action:Action):Field[]{
@@ -84,7 +100,7 @@ function Workbench(){
    if(["minute-strategy","minute-replay"].includes(action))args=object(args.payload);
    if(action==="portfolio-review"){if(args.record_type==="task_id"){args.task_id=args.id;delete args.id}delete args.record_type}
    const out=await mutation.mutateAsync({action,args});if(ident!==request.current)return;
-   setResult(out);setStatus(object(out).status==="partial_not_activated"?"行情存在未知交易日，已留档，未启用":"操作完成");
+   setResult(action==="evidence-window"?{...object(out),request_limit:args.limit||200,filters:Object.fromEntries(["symbol","start","end"].filter(k=>k in args).map(k=>[k,args[k]]))}:out);setStatus(object(out).status==="partial_not_activated"?"行情存在未知交易日，已留档，未启用":"操作完成");
    if(mutationActions.has(action))await qc.invalidateQueries({queryKey:["catalog",token]});
   }catch(e){if(ident===request.current)setStatus("失败："+String(e))}
  }
