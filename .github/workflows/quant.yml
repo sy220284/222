@@ -1,0 +1,19 @@
+name: 量化训练与数据依赖验收
+on:
+  push:
+    branches: ['integration/**', main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  quant:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -e '.[quant,data,intraday]'
+      - run: python -c "import akshare as ak; assert ak.__version__ == '1.20.70'; assert callable(ak.stock_zh_a_hist_em); assert callable(ak.stock_fund_flow_individual_hist_em)"
+      - run: python -m unittest discover -s tests -v

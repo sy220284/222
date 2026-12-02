@@ -1,0 +1,19 @@
+name: 真实行情模型历史验收
+on:
+  push:
+    branches: ["integration/**"]
+    paths: ["scripts/real_model_probe.py",".github/workflows/real-model.yml","alphastock/model_registry.py"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  real-model:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install -e '.[data,quant]'
+      - run: python scripts/real_model_probe.py

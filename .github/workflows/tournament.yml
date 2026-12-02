@@ -1,0 +1,19 @@
+name: 模型选型与独立最终留出
+on:
+  push:
+    branches: ["integration/**"]
+    paths: ["alphastock/model_tournament.py","alphastock/data.py","alphastock/learning.py","alphastock/domain.py","scripts/real_tournament_probe.py",".github/workflows/tournament.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  real:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install -e '.[data,quant]'
+      - run: python scripts/real_tournament_probe.py

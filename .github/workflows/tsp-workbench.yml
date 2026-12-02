@@ -1,0 +1,52 @@
+name: TSP工作台融合验收
+on:
+  push:
+    branches: ['integration/**']
+    paths:
+      - 'integrations/tsp/**'
+      - 'scripts/prepare_tsp_workbench.py'
+      - 'upstream/tick-stock-panel/**'
+      - 'alphastock/**'
+      - '.github/workflows/tsp-workbench.yml'
+  pull_request:
+    paths:
+      - 'integrations/tsp/**'
+      - 'scripts/prepare_tsp_workbench.py'
+      - 'upstream/tick-stock-panel/**'
+      - 'alphastock/**'
+      - '.github/workflows/tsp-workbench.yml'
+permissions:
+  contents: read
+jobs:
+  bridge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -e '.[technical]' httpx pytest
+      - run: python scripts/prepare_tsp_workbench.py "$RUNNER_TEMP/tsp-workbench"
+      - run: TSP_BUILD_DIR="$RUNNER_TEMP/tsp-workbench" python -m pytest -q integrations/tsp/tests
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.10.0
+          package_json_file: upstream/tick-stock-panel/frontend/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: python scripts/prepare_tsp_workbench.py "$RUNNER_TEMP/tsp-workbench"
+      - run: |
+          cd "$RUNNER_TEMP/tsp-workbench/frontend"
+          pnpm install --frozen-lockfile
+          pnpm exec vitest run src/custom/alphastock-research/extension.test.tsx
+          pnpm build

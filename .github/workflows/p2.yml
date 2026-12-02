@@ -1,0 +1,26 @@
+name: P2技术因子真实验收
+on:
+  push:
+    branches: [integration/alphastock-core]
+    paths:
+      - 'alphastock/technical.py'
+      - 'alphastock/go_stock.py'
+      - 'alphastock/chip_model.py'
+      - 'alphastock/vendor/go_stock_reference.mjs'
+      - 'alphastock/vendor/dsa_quant_factors.py'
+      - 'tests/test_p2_technical.py'
+      - 'scripts/probe_p2.py'
+      - '.github/workflows/p2.yml'
+  workflow_dispatch:
+jobs:
+  factors:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install '.[data,technical]'
+      - run: python -m unittest discover -s tests -p test_p2_technical.py -v
+      - run: python scripts/probe_p2.py

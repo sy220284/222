@@ -1,0 +1,36 @@
+name: P5真实成本全样本验收
+on:
+  push:
+    branches: ['integration/**']
+    paths: ['.github/workflows/p5-cost.yml','alphastock/p5_cost.py','scripts/probe_p5_cost.py']
+  workflow_dispatch:
+    inputs:
+      provider:
+        description: 真实执行证据供应商
+        type: choice
+        options: [cnequity, tushare-baostock]
+        default: cnequity
+permissions:
+  contents: read
+jobs:
+  real_cost:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      CNE_URL: ${{ secrets.CNE_URL || vars.CNE_URL }}
+      CNE_TOKEN: ${{ secrets.CNE_TOKEN }}
+      TUSHARE_TOKEN: ${{ secrets.TUSHARE_TOKEN }}
+      EXECUTION_PROVIDER: ${{ inputs.provider || 'cnequity' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: 核查真实数据湖连接配置
+        run: |
+          python -c 'import os; p=os.environ["EXECUTION_PROVIDER"]; name={"cnequity":"CNE_URL","tushare-baostock":"TUSHARE_TOKEN"}[p]; assert os.environ.get(name), "缺少真实数据配置 "+name+"；不得使用合成限价或公司行动替代"'
+      - run: python -m pip install -e '.[data,quant]'
+      - run: python -m unittest discover -s tests -p test_p5_cost.py -v
+      - run: python -m unittest discover -s tests -p test_tushare_execution.py -v
+      - run: python -u scripts/probe_p5_dated.py --checkpoint "$RUNNER_TEMP/p5-frozen"
+      - run: python -u scripts/probe_p5_cost.py --checkpoint "$RUNNER_TEMP/p5-frozen" --provider "$EXECUTION_PROVIDER"
