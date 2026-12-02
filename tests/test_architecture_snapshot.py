@@ -90,3 +90,18 @@ class TestSnapshotIndex(unittest.TestCase):
             self.assertEqual(failures,[])
             self.assertEqual(observed,[old])
             self.assertEqual(w.workbench()._get(old.ticker),new)
+
+    def test_missing_security_reports_same_error_in_scoped_execution(self):
+        from alphastock import series_store
+        with tempfile.TemporaryDirectory() as root:
+            w=Workspace(root)
+            w.save([sample("600519.SH","hfq")])
+            args={"ticker":"000001.SZ"}
+            with self.assertRaisesRegex(KeyError,"指定证券行情不存在"):
+                w.dispatch("analyze",args)
+            worker=Workspace(root)
+            worker._active_snapshot=series_store.select_snapshot(series_store.snapshot(w.path),"analyze",args)
+            with self.assertRaisesRegex(KeyError,"指定证券行情不存在"):
+                worker._dispatch("analyze",args)
+            row=w.dispatch("history",{})["rows"][0]
+            self.assertEqual(row["error_type"],"KeyError")

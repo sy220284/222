@@ -350,6 +350,15 @@ class Workspace:
             if name=="fingpt":
                 if not self.config["model_dir"]:raise ValueError("启动时尚未配置已获授权的本地模型")
                 return self.model_center.fingpt(a["texts"])
+            if name in series_store.LOCAL_SINGLE:
+                # A scoped snapshot can contain no adjusted stock at all.
+                # Report the missing requested security before constructing
+                # the universe workbench, preserving the public error contract.
+                key=(a["ticker"].upper(),basis)
+                snap=self._active_snapshot
+                if snap is None:snap=series_store.snapshot(self.path)
+                if key not in snap or snap[key][1]["asset_type"]!="stock":
+                    raise KeyError("指定证券行情不存在："+key[0])
             w=self.workbench(basis)
             if name in ("analyze","technical","screen","backtest","walkforward","portfolio","forecast","daily-signals"):
                 result=w.dispatch(name,a)
