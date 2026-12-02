@@ -12,6 +12,7 @@ from alphastock.p5_validation import digest
 REPO="neigezhu/china-a-share-1min-ohlcv"
 REVISION="ba589a1"
 FILE="data/stock_1m/SZ/000001.parquet"
+FILE_SHA256="22fa729ce17cc040429a34ebc2e891c792e794063100dc26132a995d02bbd620"
 DAYS=[date(2024,3,28),date(2024,3,29)]
 TICKER="000001.SZ"
 MANIFEST={"dataset":REPO,"revision":REVISION,"file":FILE,"days":list(map(str,DAYS)),"version":"p6-public-minute-v1"}
@@ -27,6 +28,7 @@ def main():
             size+=len(chunk)
             if size>256*1024*1024:raise ValueError("单证券文件超过256MB研究预算")
             h.update(chunk);f.write(chunk)
+    if h.hexdigest()!=FILE_SHA256:raise ValueError("冻结分钟快照摘要不一致")
     print("snapshot sha256="+h.hexdigest()+" bytes="+str(size),flush=True)
     import pyarrow.parquet as pq
     table=pq.read_table(path,filters=[("timestamp",">=",datetime.combine(DAYS[0],datetime.min.time())),

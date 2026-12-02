@@ -10,7 +10,7 @@ from .p5_validation import digest
 
 SOURCE="BaoStock:raw_daily+dated_ordinary_rule_assumption"
 
-def daily_pair(ticker,rows,adjusted,sessions,lifecycle):
+def daily_pair(ticker,rows,adjusted,sessions,lifecycle,actions=()):
     ticker=symbol(ticker);code,exchange=ticker.split(".");want=exchange.lower()+"."+code
     days=list(sessions)
     if not days or days!=sorted(set(days)) or adjusted.ticker!=ticker or adjusted.basis!="hfq" or adjusted.as_of!=days[-1]:
@@ -29,10 +29,12 @@ def daily_pair(ticker,rows,adjusted,sessions,lifecycle):
         if b.high>band.upper+.000001 or b.low<band.lower-.000001:
             raise ValueError("普通限价假设与实际OHLC冲突："+ticker+" "+str(b.day))
         bars.append(replace(b,limit_up=band.upper,limit_down=band.lower))
-    for i in range(1,len(bars)):
-        ratio=(adjusted.bars[i].close/bars[i].close)/(adjusted.bars[i-1].close/bars[i-1].close)
-        if abs(ratio-1)>.0005:raise ValueError("固定无公司行动试验窗口内存在复权变化："+ticker+" "+str(days[i]))
     raw=Series(ticker,"raw",days[-1],SOURCE,tuple(bars),adjusted.dataset_version)
+    from .p5_cost import check_action_coverage
+    from .settlement import validate_record_days
+    if len({e.day for e in actions})!=len(actions) or any(e.day not in days for e in actions):raise ValueError("公司行动不在固定窗口")
+    validate_record_days(actions,days)
+    check_action_coverage(raw,adjusted,actions)
     return raw,{"limit_evidence":"rule_derived_research_assumption","not_exchange_observed":True,"source":"BaoStock:query_history_k_data_plus",
                 "raw_provider_digest":digest(rows),"lifecycle_digest":digest(lifecycle),
                 "limitations":["普通交易阶段为明确研究假设；上市时长不证明没有其他交易所临时例外","无实际开盘队列或成交容量证据"]}
