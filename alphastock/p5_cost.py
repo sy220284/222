@@ -14,7 +14,7 @@ def _number(row,key):
         raise ValueError("公司行动数值缺失或无效："+key)
     return value
 
-def corporate_events(payload,ticker,start,end):
+def corporate_events(payload,ticker,start,end,provider="CNEquity"):
     """Require provider evidence for entitlement and settlement, no guessed dates."""
     if payload.get("dataset")!="corporate_actions" or payload.get("start")!=str(start) or payload.get("as_of")!=str(end):
         raise ValueError("公司行动数据集范围不一致")
@@ -42,7 +42,7 @@ def corporate_events(payload,ticker,start,end):
                 if listing is not None and listing!=d:raise ValueError("同日送转分批上市需进一步结算证据")
                 listing=d;sources.append(listing_source)
             else:raise ValueError("未支持的公司行动："+ticker+" "+str(day)+" "+str(kind))
-        events.append(CorporateAction(day,cash,float(1+extra),"CNEquity:"+",".join(sorted(set(sources))),payment,listing))
+        events.append(CorporateAction(day,cash,float(1+extra),provider+":",".join(sorted(set(sources))),payment,listing))
     return events
 
 def check_action_coverage(raw,adjusted,events):
@@ -60,16 +60,20 @@ def check_action_coverage(raw,adjusted,events):
             if ref<=0 or abs(ratio/(prev.close/ref)-1)>.002:
                 raise ValueError("公司行动金额/比例与复权因子不一致："+raw.ticker+" "+str(b.day))
 
-def evaluate_lake(client,model,report,universe,snapshots,calendar,*,top_k=5,capital=1000000,commission=.0003,slippage=.001,archive=None):
+def evaluate_lake(client,model,report,universe,snapshots,calendar,*,top_k=5,capital=1000000,commission=.0003,slippage=.001,archive=None,provider="cnequity"):
+    from .tushare_execution import EXECUTION_SOURCE
+    sources={"cnequity":("CNEquity:daily_bars+trading_status+limit_prices","CNEquity"),"tushare-baostock":(EXECUTION_SOURCE,"BaoStock+Tushare")}
+    if provider not in sources:raise ValueError("未知执行证据供应商")
+    execution_source,source_name=sources[provider]
     begin,end,start,names=frozen_inputs(universe,snapshots,report)
     raw={};adjusted={};actions={};source_evidence={}
     for t in names:
         r,a=client.execution_pair(t,start,end)
-        if r.source!="CNEquity:daily_bars+trading_status+limit_prices":raise ValueError("缺少实际限价与交易状态证据："+t)
+        if r.source!=execution_source:raise ValueError("缺少实际限价与交易状态证据："+t)
         if any(b.suspended is False and not b.unlimited and (b.high>b.limit_up+0.00001 or b.low<b.limit_down-0.00001) for b in r.bars if b.limit_up is not None and b.limit_down is not None):
             raise ValueError("实际行情与限价冲突："+t)
         payload=client.dataset("corporate_actions",[t],start,end)
-        ev=corporate_events(payload,t,start,end)
+        ev=corporate_events(payload,t,start,end,source_name)
         check_action_coverage(r,a,ev)
         raw[t]=r;adjusted[t]=a;actions[t]=ev
         source_evidence[t]={"corporate_actions_digest":digest(payload),
@@ -79,7 +83,7 @@ def evaluate_lake(client,model,report,universe,snapshots,calendar,*,top_k=5,capi
     result=cost_benchmark(model,universe,raw,snapshots,begin,end,calendar,coverage_min=report["coverage"]["minimum"],
                           top_k=top_k,capital=capital,commission=commission,slippage=slippage,
                           actions=actions,factor_specs=report.get("factor_specs",[]),execution_adjusted=adjusted)
-    result["execution_evidence"]={"source":"CNEquity","symbols":names,"inputs":source_evidence,
+    result["execution_evidence"]={"source":source_name,"symbols":names,"inputs":source_evidence,
                                   "archived":archive is not None,"scope":"真实日线/限价/交易状态/公司行动，次日开盘模拟；无开盘容量限制，佣金与滑点为研究参数，未扣个人红利税"}
     result["model_admission_after_cost"]=admission({**report,"cost_benchmark":result})
     return result

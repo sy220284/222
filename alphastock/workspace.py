@@ -186,7 +186,9 @@ class Workspace:
                 from .events import rotation
                 return rotation(a["sectors"],a["as_of"])
             if name=="model-cost-benchmark":
-                if not self.config["cne_url"]:raise ValueError("启动时尚未配置提供真实限价及公司行动的CNEquity数据湖")
+                provider=a.get("provider","cnequity")
+                if provider not in ("cnequity","tushare-baostock"):raise ValueError("未知执行证据供应商")
+                if provider=="cnequity" and not self.config["cne_url"]:raise ValueError("需要配置CNEquity数据湖，或明确选择tushare-baostock直连方案")
                 from .model_registry import load
                 from .p5_cost import evaluate_lake
                 with closing(evidence.connect(self.path)) as db:
@@ -201,10 +203,15 @@ class Workspace:
                         raise ValueError("历史成分或交易日历研究回执无效")
                     inputs=receipt["request"]["input_series"]
                     universe=[restore(evidence.load(db,x["digest"])["value"]) for x in inputs if x["basis"]=="hfq" and x["symbol"] in report["input_digests"]]
-                client=CNEquity(self.config["cne_url"],os.environ.get("CNE_TOKEN"))
                 def archive(value):
                     with closing(evidence.connect(self.path)) as db:return evidence.store(db,"p5_execution_evidence",value)
-                result=evaluate_lake(client,model,report,universe,members["result"]["snapshots"],cal["result"],archive=archive,**a.get("parameters",{}))
+                if provider=="cnequity":
+                    client=CNEquity(self.config["cne_url"],os.environ.get("CNE_TOKEN"))
+                    result=evaluate_lake(client,model,report,universe,members["result"]["snapshots"],cal["result"],archive=archive,provider=provider,**a.get("parameters",{}))
+                else:
+                    from .tushare_execution import TushareExecution
+                    with TushareExecution(universe,cal["result"],log=lambda _:None) as client:
+                        result=evaluate_lake(client,model,report,universe,members["result"]["snapshots"],cal["result"],archive=archive,provider=provider,**a.get("parameters",{}))
                 return {"model_id":ident,"model_run_id":a["model_run_id"],"evaluation":result}
             if name=="models":
                 from .model_registry import catalog

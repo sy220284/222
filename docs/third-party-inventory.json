@@ -700,6 +700,11 @@
       "name": "Tencent quotes/K-line, TDX daily package, Sina adjustment factors",
       "scope": "explicit research query",
       "rights": "redistribution unverified"
+    },
+    {
+      "name": "Tushare Pro stk_limit / dividend",
+      "scope": "explicit user-authorized HTTPS historical cost evidence, 2000 points according to provider documentation",
+      "rights": "account-specific access and redistribution rights unverified"
     }
   ]
 }
