@@ -172,13 +172,16 @@
     {
       "repo": "HuaYaoAI/FinGenius",
       "license": "GPL-3.0 per plan",
-      "mode": "independent_method",
-      "runtime": null,
-      "review_sha": null,
-      "local": "alphastock/marketdata.py",
-      "vendored_files": [],
+      "mode": "vendored_source",
+      "runtime": "2133a03a72e0064393b2661957b3f37253d1dd4f",
+      "review_sha": "2133a03a72e0064393b2661957b3f37253d1dd4f",
+      "local": "alphastock/marketdata.py; alphastock/chip_special.py",
+      "vendored_files": [
+        "alphastock/vendor/fing_chip.py"
+      ],
       "redistribution": "blocked_pending_review",
-      "note": "独立实现同类功能，未批准复制源码；完整功能对照仍待对应阶段"
+      "note": "直接提取套牢及集中度阈值；采用a-stock-data真实换手递推作输入，复用FinGenius趋势阈值并保留数值。上游无数据时生成假成本、50%获利、80/65集中度的分支不移植；实际大单功能另验收。",
+      "license_file": "alphastock/vendor/LICENSE.FinGenius"
     },
     {
       "repo": "microsoft/qlib",
@@ -268,10 +271,11 @@
         "alphastock/vendor/a_stock_data.py",
         "alphastock/vendor/sw_industry.py",
         "alphastock/vendor/a_stock_events.py",
-        "alphastock/vendor/a_stock_macro.py"
+        "alphastock/vendor/a_stock_macro.py",
+        "alphastock/vendor/a_stock_chip.py"
       ],
       "redistribution": "blocked_pending_review",
-      "note": "按用户要求直接提取上游数据函数，保留Apache许可；不将数据源授权视为代码许可；P4移植新浪资金流并独立保留来源及字段；§14原生事件及§11宏观链路直接提取，使用严格分页。",
+      "note": "按用户要求直接提取上游数据函数，保留Apache许可；不将数据源授权视为代码许可；P4移植新浪资金流并独立保留来源及字段；§14原生事件及§11宏观链路直接提取，使用严格分页。；移植§4.6三角筹码分布，复用已验收的原始/后复权/换手输入。",
       "license_file": "alphastock/vendor/LICENSE.a-stock-data"
     },
     {

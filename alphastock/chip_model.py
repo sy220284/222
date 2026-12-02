@@ -56,7 +56,9 @@ def baostock_chip(ticker,start,as_of,bins=50,include_history=False):
     adjusted=baostock_series(ticker,"hfq",start,as_of)
     costs=rebase_cost_bars(s,adjusted)
     result=distribution(costs,turns,bins)
+    from .chip_special import analyze
+    triangular=analyze(costs,s.bars,turns)
     return {"symbol":ticker,"start":str(start),"as_of":str(as_of),"basis":"raw","algorithm":UPSTREAM,"source":s.source,
-            "coverage":cover,"distribution":result,"history":normalized_history(s,adjusted,turns,bins) if include_history else None,
+            "coverage":cover,"distribution":result,"triangular":triangular,"history":normalized_history(s,adjusted,turns,bins) if include_history else None,
             "warning":"成交量核与换手衰减为上游启发式估算；非实际持仓。成本按配对后复权比例归一到各自截止日原价；历史成交股数仍为当时实际股数，不等同公司行动后的持股数量。换手上限98%为原公式限制。",
             "volume_unit":"share","amount_unit":"CNY","turnover_unit":"percent","cost_basis":"each_cutoff_raw_price_scale","adjustment_source":adjusted.source,"input_rows":[{"day":str(b.day),"open":b.open,"high":b.high,"low":b.low,"close":b.close,"volume":b.volume,"amount":b.amount,"turnover_pct":t,"hfq_close":a.close} for b,t,a in zip(s.bars,turns,adjusted.bars)]}

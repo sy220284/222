@@ -21,3 +21,9 @@ chip=baostock_chip("600519.SH",date(2024,1,2),date(2024,1,31),include_history=Tr
 assert len(chip["input_rows"])==22 and chip["distribution"]["status"]=="available"
 assert abs(sum(x["ratio"] for x in chip["distribution"]["items"])-1)<.0001
 print(json.dumps({"chip":{"coverage":chip["coverage"],"history_count":len(chip["history"]),"profit_ratio":chip["distribution"]["profit_ratio"],"avg_cost":chip["distribution"]["avg_cost"]}},ensure_ascii=False))
+
+tri=chip["triangular"]
+assert tri["observed_trading_days"]==22
+assert 0<=tri["distribution"]["profit_ratio"]<=1
+assert tri["distribution"]["cost_90"][0]<=tri["distribution"]["cost_70"][0]<=tri["distribution"]["cost_70"][1]<=tri["distribution"]["cost_90"][1]
+print(json.dumps({"triangular":tri},ensure_ascii=False,allow_nan=False))
