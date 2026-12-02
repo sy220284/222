@@ -105,3 +105,19 @@ class TestSnapshotIndex(unittest.TestCase):
                 worker._dispatch("analyze",args)
             row=w.dispatch("history",{})["rows"][0]
             self.assertEqual(row["error_type"],"KeyError")
+
+    def test_local_domain_is_shared_by_direct_and_worker_dispatch(self):
+        from alphastock import local_research,series_store
+        from alphastock.contracts import task_tools
+        with tempfile.TemporaryDirectory() as root:
+            w=Workspace(root)
+            w.save([sample("600519.SH","hfq")])
+            self.assertEqual({t["name"] for t in task_tools()},series_store.LOCAL_ACTIONS)
+            args={"ticker":"600519.SH"}
+            with patch("alphastock.local_research.execute",wraps=local_research.execute) as run:
+                direct=w.dispatch("analyze",args)
+                worker=Workspace(root)
+                worker._active_snapshot=series_store.select_snapshot(series_store.snapshot(w.path),"analyze",args)
+                frozen=worker._dispatch("analyze",args)
+                self.assertEqual(run.call_count,2)
+                self.assertEqual(frozen,{k:v for k,v in direct.items() if k not in ("run_id","evidence_digest")})

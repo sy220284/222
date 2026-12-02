@@ -118,7 +118,10 @@ class Workspace:
                 ident,digest=journal.finish(db,name,started,request,result=result)
             return {**result,"evidence_digest":digest,"run_id":ident} if isinstance(result,dict) else result
     def _dispatch(self,name,args):
-        with (nullcontext() if name in series_store.LOCAL_ACTIONS else self.lock):
+        if name in series_store.LOCAL_ACTIONS:
+            from .local_research import execute
+            return execute(self,name,args)
+        with self.lock:
             a=dict(args);basis=a.pop("basis","hfq")
             if name=="catalog":return self.catalog()
             if name=="import_csv":
@@ -329,12 +332,6 @@ class Workspace:
                     if not self.config["cne_url"]:raise ValueError("启动时尚未配置 CNEquity")
                     return CNEquity(self.config["cne_url"],os.environ.get("CNE_TOKEN")).fundamentals(t,d)
                 return {"flows":providers.flows,"chip":marketdata.chip_history,"dragon-tiger":marketdata.dragon_tiger,"announcements":marketdata.announcements,"news":marketdata.news}[name](t,date.fromisoformat(a["start"]),d)
-            if name=="minute-replay":
-                from .minute import from_json
-                return from_json(a)
-            if name=="minute-strategy":
-                from .minute_strategy import run
-                return run(a)
             if name=="portfolio-review":
                 from .portfolio_review import from_run
                 return from_run(self.path,a.get("id"),a.get("task_id"))
@@ -350,45 +347,11 @@ class Workspace:
             if name=="fingpt":
                 if not self.config["model_dir"]:raise ValueError("启动时尚未配置已获授权的本地模型")
                 return self.model_center.fingpt(a["texts"])
-            if name in series_store.LOCAL_SINGLE:
-                # A scoped snapshot can contain no adjusted stock at all.
-                # Report the missing requested security before constructing
-                # the universe workbench, preserving the public error contract.
-                key=(a["ticker"].upper(),basis)
-                snap=self._active_snapshot
-                if snap is None:snap=series_store.snapshot(self.path)
-                if key not in snap or snap[key][1]["asset_type"]!="stock":
-                    raise KeyError("指定证券行情不存在："+key[0])
             w=self.workbench(basis)
-            if name in ("analyze","technical","screen","backtest","walkforward","portfolio","forecast","daily-signals"):
-                result=w.dispatch(name,a)
-            elif name=="portfolio-backtest":
-                from .portfolio_execution import from_payload
-                result=from_payload(w,a)
-            elif name=="event-study":
-                from .events import event_study
-                result=event_study(w._get(a["ticker"],a.get("as_of")),w._benchmark(a["benchmark"],a.get("as_of")),a["events"])
-            elif name=="rl-research":
+            if name=="rl-research":
                 from .rl import experiment
                 raw,signal=w._pair(a["ticker"],a.get("as_of"))
                 result=experiment(raw,signal,date.fromisoformat(a["train_end"]),date.fromisoformat(a["test_end"]),a.get("steps",512),engine=a.get("engine","sb3"))
-            elif name=="factor-lab":
-                from .factor_lab import research
-                snapshots=None
-                if a.get("membership_run_id"):
-                    with closing(evidence.connect(self.path)) as db:receipt=journal.detail(db,a["membership_run_id"])
-                    if receipt["action"]!="historical-universe" or receipt["status"]!="completed":raise ValueError("需要已核验的历史成分股研究记录")
-                    snapshots=receipt["result"]["snapshots"]
-                result=research(list(w.adjusted.values()),*(date.fromisoformat(a[k]) for k in ("train_end","selection_end","test_end")),a.get("horizon",5),a.get("budget",40),snapshots,a.get("coverage_min",.9),a.get("top_k",5))
-            elif name=="factor-research":
-                from .factors import experiment
-                result=experiment(list(w.adjusted.values()),a["expressions"],a["horizon"],date.fromisoformat(a["train_end"]),date.fromisoformat(a["test_end"]))
-            elif name=="wave-calibration":
-                from .wave_research import calibrate
-                result=calibrate(w._get(a["ticker"],a.get("as_of")),a.get("threshold",.05),a.get("horizon",20),date.fromisoformat(a["split"]),a.get("min_samples",20))
-            elif name=="wave-validation":
-                from .wave_research import validate_targets
-                result=validate_targets(w._get(a["ticker"],a.get("as_of")),a.get("threshold",.05),a.get("horizon",20),date.fromisoformat(a["start"]) if a.get("start") else None)
             elif name=="model-tournament":
                 from .model_tournament import tournament
                 from .model_registry import register,admission
