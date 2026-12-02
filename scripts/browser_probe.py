@@ -69,6 +69,23 @@ with tempfile.TemporaryDirectory() as tmp:
                 page.get_by_role("button",name="执行研究").click()
                 page.get_by_text("操作完成",exact=True).wait_for()
                 assert not errors,errors
+                page.get_by_role("button",name="历史行情区间",exact=True).click()
+                page.locator('input[name="start"]').fill("2024-01-01")
+                page.get_by_role("button",name="执行研究").click()
+                page.get_by_text("操作完成",exact=True).wait_for()
+                page.get_by_label("可缩放交互K线图").locator("canvas").first.wait_for(state="visible")
+                page.get_by_role("button",name="启动后台研究",exact=True).click()
+                page.locator('select[name="action"]').select_option("analyze")
+                page.locator('textarea[name="arguments"]').fill('{"ticker":"600519.SH","basis":"hfq","as_of":"'+d.isoformat()+'"}')
+                page.get_by_role("button",name="执行研究").click()
+                page.get_by_text("操作完成",exact=True).wait_for()
+                page.locator(".task-panel h3").filter(has_text="已完成").wait_for(timeout=20000)
+                assert page.locator(".timeline li").count()>=2
+                page.get_by_role("button",name="查看归档结果",exact=True).click()
+                page.get_by_label("可缩放交互K线图").locator("canvas").first.wait_for(state="visible")
+                page.get_by_role("button",name="重新连接事件",exact=True).click()
+                page.get_by_text("连接已结束，可从上次事件序号继续读取",exact=True).wait_for()
+                assert not errors,errors
                 page.set_viewport_size({"width":390,"height":844})
                 assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
                 browser.close()
