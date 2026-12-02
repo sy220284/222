@@ -118,3 +118,38 @@ def daily_window(path,ticker,basis,start,end,digest=None):
                 "start":str(start),"end":str(end),"rows":rows,
                 "missing_suspended_sessions":[x for x in info.get("missing_suspended_sessions",[]) if str(start)<=x<=str(end)],
                 "frequency":"day","volume_unit":"share","amount_unit":"CNY"}
+
+# Shared scope for deterministic local operations. A snapshot is selected once,
+# and the exact same selection is used for receipts and isolated execution.
+LOCAL_SINGLE = frozenset({"daily-signals","walkforward","wave-validation","wave-calibration",
+                          "analyze","technical","forecast","backtest","event-study"})
+LOCAL_ALL = frozenset({"factor-research","factor-lab","screen"})
+LOCAL_EXPLICIT = frozenset({"portfolio","portfolio-backtest"})
+LOCAL_INLINE = frozenset({"minute-strategy","minute-replay"})
+LOCAL_ACTIONS = LOCAL_SINGLE | LOCAL_ALL | LOCAL_EXPLICIT | LOCAL_INLINE
+
+def select_snapshot(snap,action,args):
+    if action not in LOCAL_ACTIONS:
+        raise ValueError("未知本地计算操作")
+    if action in LOCAL_INLINE:
+        return {}
+    basis=args.get("basis","hfq")
+    if basis not in ("raw","hfq","qfq"):
+        raise ValueError("复权口径无效")
+    if action in LOCAL_SINGLE:
+        names={args.get("ticker"),args.get("benchmark"),args.get("sector")}-{None}
+    elif action=="portfolio-backtest":
+        names=set().union(*(set(v) for v in args["targets"].values()))
+    elif action=="portfolio":
+        names=set(args["weights"])|({args["benchmark"]} if args.get("benchmark") else set())
+    else:
+        names=None
+    if names is not None:
+        if any(not isinstance(t,str) for t in names):
+            raise ValueError("研究证券代码无效")
+        names={t.upper() for t in names}
+    return {key:item for key,item in snap.items()
+            if (names is None or key[0] in names) and key[1] in (basis,"raw")}
+
+def references(snap):
+    return [{"symbol":t,"basis":b,"digest":item[0]} for (t,b),item in snap.items()]

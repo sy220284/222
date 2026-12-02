@@ -12,10 +12,7 @@ from time import sleep, time
 from . import evidence, journal, series_store
 from .provenance import loads, runtime_identity
 
-ALLOWED = {"daily-signals","walkforward", "portfolio-backtest", "minute-strategy", "minute-replay",
-           "factor-research", "factor-lab", "screen", "wave-validation", "wave-calibration",
-           "analyze", "technical", "forecast", "portfolio", "backtest", "event-study"}
-SINGLE = {"daily-signals","walkforward","wave-validation","wave-calibration","analyze","technical","forecast","backtest","event-study"}
+ALLOWED = series_store.LOCAL_ACTIONS
 MAX_INPUT = 24_000_000
 MAX_OUTPUT = 32_000_000
 MAX_FROZEN_SERIES = 128_000_000
@@ -121,25 +118,8 @@ def _enqueue(db, digest, timeout, parent=None):
 
 
 def input_refs(path,action,args):
-    if action in {"minute-strategy","minute-replay"}:
-        return []
-    snap=series_store.snapshot(path)
-    basis=args.get("basis","hfq")
-    if basis not in ("raw","hfq","qfq"):
-        raise ValueError("复权口径无效")
-    if action in SINGLE:
-        names={args.get("ticker"),args.get("benchmark"),args.get("sector")}-{None}
-    elif action=="portfolio-backtest":
-        names=set().union(*(set(v) for v in args["targets"].values()))
-    elif action=="portfolio":
-        names=set(args["weights"])|({args["benchmark"]} if args.get("benchmark") else set())
-    else:
-        names=None
-    if names is not None:
-        if any(not isinstance(t,str) for t in names):raise ValueError("任务证券代码无效")
-        names={t.upper() for t in names}
-    return [{"symbol":t,"basis":b,"digest":item[0]} for (t,b),item in snap.items()
-            if (names is None or t in names) and b in (basis,"raw")]
+    return series_store.references(series_store.select_snapshot(
+        series_store.snapshot(path) if action not in series_store.LOCAL_INLINE else {},action,args))
 
 def listing(path,limit=30,before=None):
     if type(limit) is not int or not 1<=limit<=100 or (before is not None and (type(before) is not int or before<=0)):

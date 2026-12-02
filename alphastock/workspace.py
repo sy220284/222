@@ -1,7 +1,8 @@
 """Explicit local research workspace; all mutations are user initiated."""
 from datetime import date,timedelta
 from pathlib import Path
-from contextlib import closing
+from contextlib import closing,nullcontext
+from contextvars import ContextVar
 from threading import RLock
 import os,sys
 from . import series_store
@@ -21,7 +22,7 @@ class Workspace:
     def __init__(self,root,initial=None,raw=None,*,cne_url=None,kronos_checkout=None,model_dir=None,llm_endpoint=None,llm_model=None,deepseek_mode="fast",allow_cloud_mcp=False,allow_data_mcp=False):
         self.root=Path(root).resolve();self.root.mkdir(parents=True,exist_ok=True)
         self.path=self.root/"evidence.sqlite3";self.ledger=self.root/"predictions.sqlite3"
-        self.lock=RLock();self._active_snapshot=None
+        self.lock=RLock();self._snapshot_context=ContextVar("active_snapshot",default=None)
         from .model_config import paths
         from .deepseek import MODES
         if deepseek_mode not in MODES or bool(llm_endpoint)!=bool(llm_model):raise ValueError("模型配置无效")
@@ -38,6 +39,12 @@ class Workspace:
             research_job.init(db)
             series_store.init(db)
         if initial or raw:self.save([*(initial or {}).values(),*(raw or {}).values()])
+    @property
+    def _active_snapshot(self):
+        return self._snapshot_context.get()
+    @_active_snapshot.setter
+    def _active_snapshot(self,value):
+        self._snapshot_context.set(value)
     def save(self,series):
         with self.lock,closing(evidence.connect(self.path)) as db:
             entries=[]
@@ -89,13 +96,17 @@ class Workspace:
         if name=="model-status":
             from .model_config import status
             return {**status(self.config["kronos_checkout"],self.config["model_dir"]),"local_resource_center":self.model_center.status()}
-        with self.lock:
+        # Pure local calculations consume immutable data, so they need no
+        # workspace write lock. Context-local snapshots isolate concurrent calls.
+        local=name in series_store.LOCAL_ACTIONS
+        with (nullcontext() if local else self.lock):
             with closing(evidence.connect(self.path)) as db:
                 prior=self._active_snapshot
-                snap=prior if prior is not None else series_store.snapshot(self.path)
-                refs=[{"symbol":t,"basis":b,"digest":item[0]} for (t,b),item in snap.items()]
+                snap=prior if prior is not None else ({} if name in series_store.LOCAL_INLINE else series_store.snapshot(self.path))
+                if local:snap=series_store.select_snapshot(snap,name,args)
+                refs=series_store.references(snap)
                 started=journal.now();request=journal.begin(db,name,args,series_refs=refs)
-                self._active_snapshot=snap
+                token=self._snapshot_context.set(snap)
                 try:
                     result=self._dispatch(name,args)
                     evidence.canonical(result)
@@ -103,11 +114,11 @@ class Workspace:
                     journal.finish(db,name,started,request,error=exc)
                     raise
                 finally:
-                    self._active_snapshot=prior
+                    self._snapshot_context.reset(token)
                 ident,digest=journal.finish(db,name,started,request,result=result)
             return {**result,"evidence_digest":digest,"run_id":ident} if isinstance(result,dict) else result
     def _dispatch(self,name,args):
-        with self.lock:
+        with (nullcontext() if name in series_store.LOCAL_ACTIONS else self.lock):
             a=dict(args);basis=a.pop("basis","hfq")
             if name=="catalog":return self.catalog()
             if name=="import_csv":

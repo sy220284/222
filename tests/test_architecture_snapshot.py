@@ -38,3 +38,55 @@ class TestSnapshotIndex(unittest.TestCase):
             migrated=Workspace(root)
             self.assertEqual(migrated.catalog()[0]["source"],"new_source")
             self.assertEqual(migrated.workbench()._get(a.ticker),b)
+
+    def test_sync_and_task_share_scoped_inputs(self):
+        from alphastock import research_job
+        with tempfile.TemporaryDirectory() as root:
+            w=Workspace(root)
+            a=sample("600519.SH","hfq")
+            w.save([a,sample("000001.SZ","hfq"),sample("600519.SH","raw")])
+            args={"ticker":a.ticker}
+            out=w.dispatch("analyze",args)
+            request=w.dispatch("run-detail",{"id":out["run_id"]})["request"]
+            self.assertEqual(request["input_series"],research_job.input_refs(w.path,"analyze",args))
+            self.assertEqual({r["symbol"] for r in request["input_series"]},{a.ticker})
+
+    def test_concurrent_write_does_not_block_or_change_frozen_read(self):
+        from threading import Event,Thread
+        from alphastock.service import Workbench
+        with tempfile.TemporaryDirectory() as root:
+            w=Workspace(root)
+            old=sample("600519.SH","hfq")
+            new=replace(old,source="updated")
+            w.save([old])
+            entered,release,written=Event(),Event(),Event()
+            observed=[];failures=[]
+            original=Workbench.analyze
+            def pause(workbench,*args,**kwargs):
+                entered.set()
+                if not release.wait(15):
+                    raise RuntimeError("test release timeout")
+                observed.append(workbench._get(old.ticker))
+                return original(workbench,*args,**kwargs)
+            def read():
+                try:w.dispatch("analyze",{"ticker":old.ticker})
+                except Exception as exc:failures.append(exc)
+            def write():
+                try:w.save([new]);written.set()
+                except Exception as exc:failures.append(exc)
+            with patch.object(Workbench,"analyze",pause):
+                reader=Thread(target=read);writer=Thread(target=write)
+                reader.start()
+                try:
+                    self.assertTrue(entered.wait(10))
+                    writer.start()
+                    self.assertTrue(written.wait(10),"纯计算不应占用工作区写锁")
+                    self.assertEqual(w.workbench()._get(old.ticker),new)
+                finally:
+                    release.set();reader.join(20)
+                    if writer.ident is not None:writer.join(20)
+            self.assertFalse(reader.is_alive())
+            self.assertFalse(writer.is_alive())
+            self.assertEqual(failures,[])
+            self.assertEqual(observed,[old])
+            self.assertEqual(w.workbench()._get(old.ticker),new)
