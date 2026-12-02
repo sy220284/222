@@ -1,5 +1,5 @@
 """Factor admission: daily cross-sectional rank correlation, no test leakage."""
-from .vendor.quantmind_rank_corr import daily_rank_corr
+from .rank_corr import daily_rank_corr
 
 def select_diverse(candidates,panels,top_k,threshold=.85,min_pairs=20,min_days=10):
     """Select only on pre-test panels. Unknown overlap blocks a redundancy claim."""
@@ -32,6 +32,6 @@ def select_diverse(candidates,panels,top_k,threshold=.85,min_pairs=20,min_days=1
         audit.append({"expression":expr,"status":"rejected" if reason else "selected",
                       "reason":reason,"comparisons":comparisons})
         if reason is None:selected.append(row)
-    return selected,{"method":"QuantMind daily_rank_corr","threshold":threshold,
+    return selected,{"method":"daily_rank_corr","threshold":threshold,
                      "min_pairs_per_day":min_pairs,"min_sample_days":min_days,
                      "audit":audit,"scope":"selection segment only"}

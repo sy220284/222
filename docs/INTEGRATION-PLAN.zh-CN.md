@@ -17,7 +17,7 @@
 | shy3130/tick-stock-panel | 因子 DSL、分钟回放、滚动回测 | 仅许可明确的文件可复用；Tivelo Backtest 混合许可，受限部分独立实现 | 禁未来函数、交易规则、滚动样本外 |
 | hsliuping/TradingAgents-CN | 行业/基本面/筹码投研 | Apache 部分可复用；app/frontend/core 专有，需许可或独立实现 | 证据引用、报告完整性 |
 | ArvinLovegood/go-stock | 指标、ZigZag、量价、背离 | GPL 服务独立评估；独立算法实现优先 | 指标数值对照、转折确认时间、无重绘偷看 |
-| qusong0627/QuantMind | 模型训练、因子实验、模拟交易 | AGPL 独立接入评估；不直接复制 | 因子去重、撮合时点、训练验证分离 |
+| qusong0627/QuantMind | 模型训练、因子实验、模拟交易 | 不引入代码；此前 AGPL 移植的秩相关去重已于 2026-12-02 替换为独立实现（alphastock/rank_corr.py），AGPL 传染链清零 | 因子去重行为等价、撮合时点、训练验证分离 |
 | simonlin1212/Vibe-Research | 产业链、事件、组合研究 | MIT 许可审查后接入 | 公告时点、事件窗口、组合归因 |
 | simonlin1212/TradingAgents-astock | 政策、解禁、资金研究及数据质检 | Apache 接入或提取 | 报告质量和来源检查 |
 | simonlin1212/vibe-astock | 晋级率、连板溢价、情绪周期 | Apache 许可审查后复用 | 涨停池样本覆盖、情绪评分可解释 |
