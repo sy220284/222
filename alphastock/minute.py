@@ -144,7 +144,7 @@ def replay(bars,orders,capital=100000,participation=.05,commission=.0003,slippag
                 reasons[ident]="ORDER_LIMIT";continue
             requested=min(remaining[ident],available[b.ticker])
             if o.side=="buy":
-                q=_affordable_fill(requested,buy_budget,price,lambda n:fee(o,n,price))
+                q=_affordable_fill(requested,min(buy_budget,cash),price,lambda n:fee(o,n,price))
             else:q=min(requested,sellable)
             if not q:reasons[ident]="INSUFFICIENT_CASH_OR_SELLABLE";continue
             cost=fee(o,q,price);gross=q*price
