@@ -347,7 +347,10 @@ class Workspace:
                 selected=a.get("sources",[])
                 allowed={"flows","sina-flow","chip","chip-model","dragon-tiger","announcements","news","fundamentals","financial-reconstruction","industry-chain","historical-industry"}
                 if not isinstance(selected,list) or any(x not in allowed for x in selected):raise ValueError("研究证据来源无效")
-                s=w._get(a["ticker"],a.get("as_of"));extras={};failures={}
+                s=w._get(a["ticker"],a.get("as_of"));failures={}
+                from .prediction_evidence import archived_predictions
+                with closing(evidence.connect(self.path)) as db:
+                    extras=archived_predictions(db,s,a.get("prediction_run_ids",[]),restore)
                 for source_name in dict.fromkeys(selected):
                     try:
                         extras[source_name]=self.dispatch(source_name,{"ticker":s.ticker,"as_of":s.as_of.isoformat(),"start":a.get("start",s.bars[0].day.isoformat())})

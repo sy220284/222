@@ -29,3 +29,6 @@ P5真实成本、全市场/退市覆盖与准入门槛保持不变；P6—P10遵
 真实DeepSeek验证：配置仓库Actions Secret DEEPSEEK_API_KEY后，手动运行“DeepSeek云端实源接口验收”；两次真实API请求检查分类与证据输出，样本文本明确为合成合同测试，不代表真实市场准确率。无需把API Key写入PR、命令或源码。Kronos专项使用同一公开安装入口与固定权重执行。
 
 真实成本数据可独立选择CNEquity或Tushare+BaoStock；后者无需自建数据湖，需有Tushare历史限价/分红权限的TUSHARE_TOKEN。两种路径均保持完整实证标准，详见 P5-VALIDATION.zh-CN.md。
+
+## 多模型联合研判
+在统计预测、Ridge/LightGBM模型推理或Kronos完成后，将研究记录编号填入综合研判的 prediction_run_ids（JSON正整数数组，最多12项）。系统只引用完成的归档结果，并逐一校验相同证券、截至日、复权口径及完整行情快照。DeepSeek接收每种预测的方法、期限、区间、路径分布摘要和证据编号，不直接平均不同期限或虚构一致概率；不自动下载或运行其他模型。MCP的deepseek-research亦接受该参数。原始档案及完整结果摘要保留，预测方法的正式准入仍由真实独立检验决定。

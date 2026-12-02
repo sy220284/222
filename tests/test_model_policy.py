@@ -66,3 +66,22 @@ class TestModelPolicy(unittest.TestCase):
             out=status()
             self.assertTrue(out["models"][0]["key_configured"])
             self.assertNotIn("fixture-secret",json.dumps(out))
+
+    def test_archived_prediction_fusion_uses_same_snapshot(self):
+        from dataclasses import replace
+        from test_providers_learning import sample
+        s=sample("600519.SH")
+        with tempfile.TemporaryDirectory() as tmp:
+            w=Workspace(tmp,{s.ticker:s})
+            predicted=w.dispatch("forecast",{"ticker":s.ticker,"horizon":5})
+            args={"ticker":s.ticker,"prediction_run_ids":[predicted["run_id"]]}
+            out=w.dispatch("research",args)
+            evidence=out["evidence"]["prediction_"+str(predicted["run_id"])]
+            self.assertEqual(evidence["prediction"]["lower"],predicted["lower"])
+            self.assertEqual(evidence["prediction"]["horizon"],5)
+            with self.assertRaises(ValueError):w.dispatch("research",{**args,"as_of":str(s.bars[-2].day)})
+            with self.assertRaises(ValueError):w.dispatch("research",{**args,"prediction_run_ids":[predicted["run_id"]]*2})
+            with self.assertRaises(ValueError):w.dispatch("research",{**args,"prediction_run_ids":[out["run_id"]]})
+            changed=replace(s,bars=(*s.bars[:-1],replace(s.bars[-1],volume=s.bars[-1].volume+1)))
+            w.save([changed])
+            with self.assertRaises(ValueError):w.dispatch("research",args)

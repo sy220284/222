@@ -39,7 +39,7 @@ WORKSPACE_TOOLS=[
  {"name":"run-detail","description":"读取指定研究记录","inputSchema":_schema({"id":I},["id"])}
 ]
 CLOUD_TOOLS=[
- {"name":"deepseek-research","description":"显式使用DeepSeek云端综合研判，发送已有研究证据并产生API费用","inputSchema":_schema({"ticker":S,"as_of":S,"benchmark":S,"sector":S,"mode":S},["ticker"])},
+ {"name":"deepseek-research","description":"显式使用DeepSeek云端综合研判，发送已有研究证据并产生API费用","inputSchema":_schema({"ticker":S,"as_of":S,"benchmark":S,"sector":S,"mode":S,"prediction_run_ids":{"type":"array","items":I}},["ticker"])},
  {"name":"deepseek-text","description":"显式将输入金融文本发送DeepSeek分类，会产生API费用","inputSchema":_schema({"texts":{"type":"array","items":S},"mode":S},["texts"])}
 ]
 def dispatch(workbench,req):
@@ -64,7 +64,7 @@ def dispatch(workbench,req):
                     raise ValueError("未知工具或参数不符合白名单")
                 for k,v in args.items():
                     typ=schema["properties"][k]["type"]
-                    if not ((typ=="integer" and type(v) is int) or (typ=="number" and type(v) in (int,float)) or (typ=="string" and isinstance(v,str)) or (typ=="object" and isinstance(v,dict)) or (typ=="array" and isinstance(v,list) and all(isinstance(x,str) for x in v))):raise ValueError("参数类型错误："+k)
+                    if not ((typ=="integer" and type(v) is int) or (typ=="number" and type(v) in (int,float)) or (typ=="string" and isinstance(v,str)) or (typ=="object" and isinstance(v,dict)) or (typ=="array" and isinstance(v,list) and all((isinstance(x,str) if schema["properties"][k]["items"]["type"]=="string" else type(x) is int) for x in v))):raise ValueError("参数类型错误："+k)
                 payload=workbench.dispatch(name,args)
                 result={"content":[{"type":"text","text":json.dumps(payload,ensure_ascii=False,allow_nan=False)}],"isError":False}
             except (TypeError,ValueError,KeyError,ArithmeticError,RuntimeError,ImportError,OSError) as e:

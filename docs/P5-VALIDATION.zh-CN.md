@@ -60,3 +60,5 @@ P1复验 [46651980337](https://github.com/sy220284/222/actions/runs/46651980337)
 为避免只能依赖自建数据湖，保留CNEquity并增加显式选择tushare-baostock：原始价及实际交易状态来自BaoStock，涨跌停价来自Tushare stk_limit，实施分红及实际派息/送转上市日期来自Tushare dividend。复用原冻结BaoStock后复权输入，逐日核验原始/复权日期、成交量、交易状态、实际涨跌停及全部基准股票公司行动。分红须有明确股权登记日、实施公告日、每股税前金额与到账/上市日期；实施记录与复权因子变化交叉核对，缺失、重复或冲突拒绝计算，不推算限价。保留原始供应商证据。接口官方说明： https://tushare.pro/document/2?doc_id=183 、https://tushare.pro/document/2?doc_id=103 、https://tushare.pro/document/1?doc_id=130 。这两个历史数据接口均需相应账号权限（文档列2000积分起，具体以账户实际权限为准）。
 
 新入口：model-cost-benchmark 的provider可选cnequity或tushare-baostock；后者设置TUSHARE_TOKEN即可，不需要CNE_URL。命令 python scripts/probe_p5_cost.py --checkpoint 已冻结目录 --provider tushare-baostock；Actions手动专项支持选择供应商。两种路径共享冻结输入、全样本日期、真实成本与等权基准。当前仅有契约测试，尚无已验证授权TUSHARE_TOKEN，不宣称真实成本已经完成。P5继续开放；不得自动猜测凭据、模拟数据或缩短检验窗口。
+
+模型配置版1678a7a8的核心、量化、Qlib、浏览器及Kronos真实权重专项均成功（46784117073、46784117184、46784123575、46784117244、46784117095）。新增直连执行证据后，fe6e0ced修复编译问题，核心及量化回归46784702934、46784702847、46784711802、46784711842成功；真实成本46784702904仍在缺CNE_URL的前置检查失败。新增多模型归档联合研判，同一时点和输入快照校验，证据键引用；不自动运行重量级模型。当前仍不能标记P5总门禁通过。
