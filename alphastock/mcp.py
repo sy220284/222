@@ -19,6 +19,8 @@ TOOLS=[
 ]
 
 WORKSPACE_TOOLS=[
+ {"name":"corporate-events","description":"上游公司事件与资金专项：earnings-forecast/institution-survey/holder-trades/buyback/pledge/lockup/margin/block-trade/holder-count/dividend","inputSchema":_schema({"ticker":S,"start":S,"as_of":S,"kind":S},["ticker","start","as_of","kind"])},
+ {"name":"macro-data","description":"上游宏观数据：pmi/social-financing/yield-curve/repo-fr/repo-fdr/lpr/calendar","inputSchema":_schema({"start":S,"as_of":S,"kind":S,"curve":S,"country":S,"min_importance":I},["start","as_of","kind"])},
  {"name":"model-status","description":"查看模型配置状态，不显示密钥、不调用云端","inputSchema":_schema({})},
  {"name":"historical-industry","description":"按生效日查询申万历史分类","inputSchema":_schema({"ticker":S,"as_of":S},["ticker","as_of"])},
  {"name":"financial-reconstruction","description":"披露日期可核对的历史回填财务数据，非严格PIT","inputSchema":_schema({"ticker":S,"as_of":S,"years":I},["ticker","as_of"])},

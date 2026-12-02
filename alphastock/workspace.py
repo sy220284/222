@@ -166,6 +166,11 @@ class Workspace:
                 return {"catalog":catalog,"coverage":cached["value"]["coverage"],"activated":complete,
                         "status":"available" if complete else "partial_not_activated",
                         "cache_hit":cached["cache_hit"],"fetched_at":cached["fetched_at"],"input_digest":cached["digest"]}
+            if name in ("corporate-events","macro-data"):
+                from .upstream_research import corporate,macro
+                start=date.fromisoformat(a["start"]);d=date.fromisoformat(a["as_of"])
+                if name=="corporate-events":return corporate(a["kind"],a["ticker"],start,d,a.get("detail",False))
+                return macro(a["kind"],start,d,a.get("curve","all"),a.get("country","中国"),a.get("min_importance",1))
             if name in ("financial-reconstruction","sina-flow","industry-chain","historical-industry"):
                 from .financials import financials,sina_flow
                 from .industry_chain import segment_graph,historical_industry
