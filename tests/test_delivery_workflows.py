@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 from alphastock.data import CNEquity
 from alphastock import research_job
+from alphastock.web import LocalHTTPServer, make_handler
 from alphastock.workspace import Workspace
 from test_portfolio_execution import sample
 
@@ -22,6 +23,12 @@ class DeliveryWorkflows(unittest.TestCase):
         self.adj = sample(ticker, "hfq")
         self.workspace = Workspace(root.name, {ticker: self.adj}, {ticker: self.raw})
         self.args = {"targets": {str(self.raw.bars[0].day): {ticker: 0.8}}}
+
+    def test_local_listener_never_resolves_host_name(self):
+        with patch("socket.getfqdn", side_effect=AssertionError("unexpected DNS lookup")), LocalHTTPServer(
+                ("127.0.0.1", 0), make_handler(self.workspace)) as server:
+            self.assertEqual(server.server_name, "127.0.0.1")
+            self.assertGreater(server.server_port, 0)
 
     def test_cnequity_refuses_conflicting_execution_evidence(self):
         lake = CNEquity("http://127.0.0.1:9000")

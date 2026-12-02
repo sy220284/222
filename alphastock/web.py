@@ -2,11 +2,18 @@
 No remote file paths, credentials or trade endpoints.
 """
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
+from socketserver import TCPServer
 from urllib.parse import urlsplit,parse_qs
 import json,secrets,hmac
 from urllib.error import URLError
 from importlib.resources import files
 from .provenance import loads
+
+class LocalHTTPServer(ThreadingHTTPServer):
+    def server_bind(self):
+        # This numeric, loopback-only endpoint does not need a reverse DNS lookup.
+        TCPServer.server_bind(self)
+        self.server_name,self.server_port=self.server_address[:2]
 
 def make_handler(workbench):
     token=secrets.token_urlsafe(32)
@@ -59,6 +66,6 @@ def make_handler(workbench):
     return Handler
 
 def serve(workbench,port=8765):
-    with ThreadingHTTPServer(("127.0.0.1",port),make_handler(workbench)) as server:
+    with LocalHTTPServer(("127.0.0.1",port),make_handler(workbench)) as server:
         print(f"http://127.0.0.1:{server.server_port}",flush=True)
         server.serve_forever()

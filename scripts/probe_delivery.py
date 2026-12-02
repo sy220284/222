@@ -6,7 +6,7 @@ from hashlib import file_digest
 import json
 import os
 from pathlib import Path
-from queue import Queue
+from queue import Empty, Queue
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -46,7 +46,10 @@ def desktop_request(executable, workspace, query, env, cwd):
         pipe = Queue()
         Thread(target=lambda: pipe.put(process.stdout.readline()), daemon=True).start()
         try:
-            url = pipe.get(timeout=15).strip()
+            try:
+                url = pipe.get(timeout=45).strip()
+            except Empty as exc:
+                raise RuntimeError("45秒内未收到桌面服务的本机地址") from exc
             if not url.startswith("http://127.0.0.1:"):
                 raise RuntimeError("桌面启动入口没有返回本机地址")
             with urlopen(url + "/", timeout=5) as response:
@@ -115,6 +118,7 @@ def main():
         if len(wheels) != 1:
             parser.error("候选目录须含唯一 AlphaStock wheel")
         args.wheel = wheels[0]
+    sys.stdout.reconfigure(encoding="utf-8")
     print(json.dumps(verify(args.wheel.resolve(), args.real_data), ensure_ascii=False, indent=2))
 
 

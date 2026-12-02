@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 import re
+import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 PASSED = {"已通过", "原计划功能门禁通过", "原计划功能门禁通过，回归已恢复"}
@@ -30,6 +31,7 @@ def audit():
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
     result = audit()
     print(json.dumps(result, ensure_ascii=False, indent=2))
     raise SystemExit(0 if result["release_allowed"] else 1)

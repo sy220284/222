@@ -1,13 +1,12 @@
 """Installed desktop and headless entry points using the same local workspace."""
 import argparse
-from http.server import ThreadingHTTPServer
 import os
 from pathlib import Path
 import sys
 import webbrowser
 
 from . import cli
-from .web import make_handler
+from .web import LocalHTTPServer, make_handler
 from .workspace import Workspace
 
 
@@ -29,7 +28,7 @@ def desktop():
     parser.add_argument("--no-browser", action="store_true")
     config = parser.parse_args()
     workspace = Workspace(config.workspace)
-    with ThreadingHTTPServer(("127.0.0.1", config.port), make_handler(workspace)) as server:
+    with LocalHTTPServer(("127.0.0.1", config.port), make_handler(workspace)) as server:
         url = f"http://127.0.0.1:{server.server_port}"
         print(url, flush=True)
         if not config.no_browser:

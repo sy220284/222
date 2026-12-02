@@ -104,6 +104,8 @@ def dispatch(workbench,req):
         return {**response,"error":{"code":-32602,"message":str(e)}}
 
 def serve(workbench):
+    for stream in (sys.stdin,sys.stdout):
+        if hasattr(stream,"reconfigure"):stream.reconfigure(encoding="utf-8")
     for line in sys.stdin:
         try: req=loads(line)
         except ValueError:
