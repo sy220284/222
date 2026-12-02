@@ -69,6 +69,7 @@ class Workspace:
         if not isinstance(args,dict) or not isinstance(name,str):raise ValueError("操作或参数无效")
         if name=="task-submit":return research_job.submit(self.path,args["action"],args["arguments"],args.get("timeout_seconds",180))
         if name=="task-list":return research_job.listing(self.path,args.get("limit",30),args.get("before"))
+        if name=="task-events":return research_job.events(self.path,args["id"],args.get("after",0),args.get("limit",100))
         if name=="task-status":return research_job.status(self.path,args["id"],args.get("include_result",False))
         if name=="task-cancel":return research_job.cancel(self.path,args["id"])
         if name=="task-resume":return research_job.resume(self.path,args["id"])

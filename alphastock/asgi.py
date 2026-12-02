@@ -1,6 +1,7 @@
 """Production loopback HTTP transport over the shared application contracts."""
 from importlib.resources import files
 from contextlib import closing
+import asyncio,json as jsonlib
 import hmac
 import secrets
 import socket
@@ -8,7 +9,7 @@ import webbrowser
 from threading import Thread
 
 from fastapi import FastAPI,Request
-from fastapi.responses import JSONResponse,Response
+from fastapi.responses import JSONResponse,Response,StreamingResponse
 from pydantic import BaseModel,ConfigDict,Field
 from starlette.concurrency import run_in_threadpool
 from .contracts import tools_for,invoke
@@ -68,6 +69,33 @@ def create_app(workbench,port):
             return json(result)
         except (ValueError,KeyError,TypeError,ArithmeticError,ImportError,RuntimeError,OSError) as exc:
             return json({"error":str(exc)[:500]},400)
+    @app.get("/api/tasks/{ident}/events")
+    async def task_events(ident:int,request:Request):
+        if not hmac.compare_digest(request.headers.get("X-AlphaStock-Token",""),token):
+            return json({"error":"拒绝未经授权的任务订阅"},403)
+        try:
+            after=int(request.headers.get("Last-Event-ID","0"))
+            initial=await run_in_threadpool(invoke,workbench,"task-events",{"id":ident,"after":after},desktop=True)
+        except (ValueError,KeyError,TypeError,RuntimeError,OSError) as exc:
+            return json({"error":str(exc)[:500]},400)
+        async def stream():
+            nonlocal after
+            batch=initial
+            heartbeat=0
+            while True:
+                if await request.is_disconnected():return
+                for event in batch["rows"]:
+                    yield "id: "+str(event["sequence"])+"\nevent: task\ndata: "+jsonlib.dumps(event,ensure_ascii=False,allow_nan=False)+"\n\n"
+                    after=event["sequence"]
+                if batch["terminal"] and not batch["has_more"]:return
+                if not batch["has_more"]:
+                    await asyncio.sleep(.25)
+                    heartbeat+=1
+                    if heartbeat>=40:
+                        yield ": heartbeat\n\n"
+                        heartbeat=0
+                batch=await run_in_threadpool(invoke,workbench,"task-events",{"id":ident,"after":after},desktop=True)
+        return StreamingResponse(stream(),media_type="text/event-stream",headers={**HEADERS,"X-Accel-Buffering":"no"})
     @app.get("/api/{name}")
     async def query(name:str,request:Request):
         if name not in {"catalog","analyze","screen","backtest","walkforward"}:

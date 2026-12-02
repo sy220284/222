@@ -28,6 +28,31 @@ def init(db):
         timeout_seconds INTEGER NOT NULL, deadline REAL NOT NULL,
         created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
         result_digest TEXT REFERENCES evidence(digest), error TEXT)""")
+    db.executescript("""CREATE TABLE IF NOT EXISTS research_task_event(
+        sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+        task_id INTEGER NOT NULL REFERENCES research_task(id),
+        state TEXT NOT NULL, occurred_at TEXT NOT NULL,
+        result_digest TEXT REFERENCES evidence(digest), error TEXT);
+    CREATE INDEX IF NOT EXISTS task_event_lookup ON research_task_event(task_id,sequence);
+    CREATE TRIGGER IF NOT EXISTS task_event_created AFTER INSERT ON research_task BEGIN
+        INSERT INTO research_task_event(task_id,state,occurred_at,result_digest,error)
+        VALUES(new.id,new.state,new.updated_at,new.result_digest,new.error);
+    END;
+    CREATE TRIGGER IF NOT EXISTS task_event_changed AFTER UPDATE ON research_task
+        WHEN old.state<>new.state OR old.result_digest IS NOT new.result_digest OR old.error IS NOT new.error
+    BEGIN
+        INSERT INTO research_task_event(task_id,state,occurred_at,result_digest,error)
+        VALUES(new.id,new.state,new.updated_at,new.result_digest,new.error);
+    END;
+    CREATE TRIGGER IF NOT EXISTS task_event_no_update BEFORE UPDATE ON research_task_event
+    BEGIN SELECT RAISE(ABORT,'immutable task event'); END;
+    CREATE TRIGGER IF NOT EXISTS task_event_no_delete BEFORE DELETE ON research_task_event
+    BEGIN SELECT RAISE(ABORT,'immutable task event'); END;
+    INSERT INTO research_task_event(task_id,state,occurred_at,result_digest,error)
+        SELECT t.id,t.state,t.updated_at,t.result_digest,t.error FROM research_task t
+        WHERE NOT EXISTS(SELECT 1 FROM research_task_event e WHERE e.task_id=t.id);
+    """)
+
 
 
 def _get(db, ident):
@@ -59,6 +84,27 @@ def status(path, ident, include_result=False):
             row["result"] = evidence.load(db, row["result_digest"])["value"]
         return row
 
+
+TERMINAL={"completed","failed","timed_out","cancelled","interrupted"}
+
+def events(path,ident,after=0,limit=100):
+    if type(after) is not int or after<0 or type(limit) is not int or not 1<=limit<=200:
+        raise ValueError("任务事件游标或分页无效")
+    with closing(evidence.connect(path)) as db,db:
+        _expire(db)
+        task=_get(db,ident)
+        max_sequence=db.execute("SELECT max(sequence) FROM research_task_event WHERE task_id=?",(ident,)).fetchone()[0]
+        if max_sequence is None or after>max_sequence:
+            raise ValueError("任务事件游标不属于该任务")
+        if after and not db.execute("SELECT 1 FROM research_task_event WHERE task_id=? AND sequence=?",(ident,after)).fetchone():
+            raise ValueError("任务事件游标不属于该任务")
+        cursor=db.execute("""SELECT sequence,task_id,state,occurred_at,result_digest,error
+            FROM research_task_event WHERE task_id=? AND sequence>? ORDER BY sequence LIMIT ?""",(ident,after,limit+1))
+        keys=[col[0] for col in cursor.description]
+        rows=[dict(zip(keys,row,strict=True)) for row in cursor.fetchall()]
+        return {"rows":rows[:limit],"cursor":rows[min(len(rows),limit)-1]["sequence"] if rows else after,
+                "has_more":len(rows)>limit,"terminal":task["state"] in TERMINAL,
+                "state":task["state"],"task_id":ident}
 
 def _enqueue(db, digest, timeout, parent=None):
     db.execute("BEGIN IMMEDIATE")
