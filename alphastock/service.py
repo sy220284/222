@@ -76,7 +76,7 @@ class Workbench:
     def walkforward(self,ticker,as_of=None,train=120,test=30,configuration=None):
         from .settlement import CorporateAction
         cfg=dict(configuration or {})
-        if not set(cfg)<={"actions","execution","parameters","expressions","holdout"}:raise ValueError("未知滚动回测配置")
+        if not set(cfg)<={"actions","execution","parameters","expressions","condition_sets","holdout"}:raise ValueError("未知滚动回测配置")
         cfg["actions"]=[CorporateAction.from_payload(e) for e in cfg.get("actions",[])]
         raw,s=self._pair(ticker,as_of)
         return walkforward(raw,s,train,test,**cfg)

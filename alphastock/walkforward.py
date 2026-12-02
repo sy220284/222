@@ -1,5 +1,6 @@
 """Disjoint rolling windows and a final holdout, same execution assumptions."""
 from dataclasses import replace
+import json
 from .backtest import run,ma_cross
 from .settlement import CorporateAction
 from .factors import compute
@@ -9,7 +10,7 @@ from hashlib import sha256
 def _digest(x):return sha256(canonical(x).encode()).hexdigest()
 
 def walkforward(raw,adjusted,train=120,test=30,parameters=((5,20),(10,30),(10,60)),
-                *,actions=(),execution=None,holdout=0,expressions=()):
+                *,actions=(),execution=None,holdout=0,expressions=(),condition_sets=()):
     if raw.missing_suspended_sessions or adjusted.missing_suspended_sessions:raise ValueError("滚动回测缺少停牌日估值证据")
     if raw.basis!="raw" or adjusted.basis!="hfq" or raw.ticker!=adjusted.ticker or raw.as_of!=adjusted.as_of:
         raise ValueError("滚动历史研究要求同证券同截止日的原始价与后复权配对")
@@ -17,7 +18,8 @@ def walkforward(raw,adjusted,train=120,test=30,parameters=((5,20),(10,30),(10,60
     if days!=[b.day for b in adjusted.bars] or days[-1]!=raw.as_of:raise ValueError("原始及复权行情日期不一致或截止日缺失")
     if any(type(x) is not int for x in (train,test,holdout)) or train<2 or test<2 or holdout<0 or (holdout and holdout<2):
         raise ValueError("滚动验证窗口或留出长度无效")
-    if not isinstance(parameters,(list,tuple)) or not isinstance(expressions,(list,tuple)) or not 1<=len(parameters)+len(expressions)<=100:
+    if (not all(isinstance(v,(list,tuple)) for v in (parameters,expressions,condition_sets))
+            or not 1<=len(parameters)+len(expressions)+len(condition_sets)<=100):
         raise ValueError("候选策略数量须为1—100")
     candidates=[]
     for p in parameters:
@@ -27,7 +29,15 @@ def walkforward(raw,adjusted,train=120,test=30,parameters=((5,20),(10,30),(10,60
     for expr in expressions:
         if not isinstance(expr,str) or not expr.strip():raise ValueError("DSL候选表达式无效")
         candidates.append(("dsl",expr))
+    if condition_sets:
+        from .vendor.tsp_daily_overlay import validate_conditions
+        for condition in condition_sets:
+            validate_conditions(condition)
+            candidates.append(("conditions",canonical(condition)))
     if len(set(candidates))!=len(candidates):raise ValueError("候选策略重复")
+    def describe(candidate):
+        kind,value=candidate
+        return list(value) if kind=="ma" else json.loads(value) if kind=="conditions" else value
     opts=dict(execution or {})
     if not set(opts)<={"capital","commission","stamp","slippage","max_open_participation","transfer","dividend_tax_mode"}:raise ValueError("未知撮合参数")
     if any(not isinstance(a,CorporateAction) for a in actions) or len({a.day for a in actions})!=len(actions) or any(a.day not in days for a in actions):
@@ -38,6 +48,9 @@ def walkforward(raw,adjusted,train=120,test=30,parameters=((5,20),(10,30),(10,60
     def targets(s,candidate):
         kind,value=candidate
         if kind=="ma":return ma_cross(s,*value)
+        if kind=="conditions":
+            from .daily_signals import targets as condition_targets
+            return condition_targets(s,json.loads(value))
         values=compute(s,value)
         return {b.day:int(v>0) for b,v in zip(s.bars,values,strict=True) if v is not None}
     def execute(start,end,candidate):
@@ -55,12 +68,12 @@ def walkforward(raw,adjusted,train=120,test=30,parameters=((5,20),(10,30),(10,60
             out=execute(start,end,c)
             scores.append((out["net_return"],c))
         best=max(range(len(scores)),key=lambda i:(scores[i][0],-i))
-        return scores[best][1],scores[best][0],[{"kind":c[0],"parameters":c[1],"net_return":v} for v,c in scores]
+        return scores[best][1],scores[best][0],[{"kind":c[0],"parameters":describe(c),"net_return":v} for v,c in scores]
     def assess(start,end,candidate,score,selection,train_start,train_end):
         out=execute(start,end,candidate);control=execute(start,end,None)
         return {"train_start":str(days[train_start]),"train_end":str(days[train_end-1]),
                 "test_start":str(days[start]),"test_end":str(days[end-1]),
-                "parameters":list(candidate[1]) if candidate[0]=="ma" else candidate[1],
+                "parameters":describe(candidate),
                 "strategy_kind":candidate[0],"train_return":score,"selection":selection,
                 "test_return":out["net_return"],"baseline_return":control["net_return"],
                 "net_excess_return":out["net_return"]-control["net_return"],"max_drawdown":out["max_drawdown"],

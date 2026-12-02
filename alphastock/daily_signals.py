@@ -34,14 +34,17 @@ def evaluate(series,conditions):
         frames.append(pl.DataFrame(data,schema_overrides={k:pl.Float64 for k in FIELDS}))
     panel=pl.concat(frames).sort(["symbol","day"])
     expression=build_overlay_expr(conditions)
-    # Unknown required indicator / suspension is not a confirmed entry.
-    out=panel.with_columns(expression.alias("condition_result")).select("symbol","day","condition_result",
-              (pl.col("condition_result").fill_null(False)&(pl.col("suspended")==False).fill_null(False)).alias("matched"))
+    # Screening is fail-closed; an unavailable decision must never become a sell target.
+    out=(panel.with_columns(expression.alias("condition_result"))
+         .with_columns(pl.when(pl.col("suspended")==False).then(pl.col("condition_result"))
+                       .otherwise(None).alias("target"))
+         .select("symbol","day","condition_result","target",
+                 pl.col("target").fill_null(False).alias("matched")))
     return {"algorithm":UPSTREAM,"basis":"hfq","conditions":conditions,"rows":out.to_dicts(),
             "price_change_unit":"percent","signal_time":"completed_session_close",
-            "limitations":["仅移植日线数值条件编译；指标沿用222已审查口径","偏移按该证券已记录交易日行","缺失条件值或未知停牌状态不发出信号"]}
+            "limitations":["仅移植日线数值条件编译；指标沿用222已审查口径","偏移按该证券已记录交易日行","缺失条件值或停牌状态未明确为交易时，target为空；不入选且不产生新仓位决策"]}
 
 def targets(series,conditions):
     from datetime import date
     rows=evaluate([series],conditions)["rows"]
-    return {date.fromisoformat(row["day"]):int(row["matched"]) for row in rows if row["condition_result"] is not None}
+    return {date.fromisoformat(row["day"]):int(row["target"]) for row in rows if row["target"] is not None}
