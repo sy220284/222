@@ -4,7 +4,7 @@ from operator import eq, ge, gt, le, lt, ne
 
 from .vendor.tsp_intraday_features import INTRADAY_FEATURES
 
-FIELDS = frozenset(INTRADAY_FEATURES) - {"pct_vs_prev_close"}
+FIELDS = frozenset(INTRADAY_FEATURES)
 COMPARISONS = {">": gt, ">=": ge, "<": lt, "<=": le, "==": eq, "!=": ne}
 CROSSES = {"cross_up", "cross_down"}
 

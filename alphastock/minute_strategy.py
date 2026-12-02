@@ -1,5 +1,6 @@
 """Connect upstream completed-minute VWAP features to the A-share simulator."""
-from datetime import time
+from datetime import time,date,datetime
+from math import isfinite
 from itertools import groupby
 
 from .minute import Order, clock, execution_inputs, replay
@@ -44,8 +45,9 @@ def run(payload):
             if start != previous_end and (previous_end, start) != (time(11, 30), time(13)):
                 raise ValueError(f"{ticker} {day} 缺少开盘或连续分钟，不能计算日内累计均价")
             previous_end = clock(bar.end).time()
+    references = _previous_closes(payload.get("previous_closes", []),bars)
     if configured:
-        hits, orders, screening = _configured_orders(bars, strategy, quantity)
+        hits, orders, screening = _configured_orders(bars, strategy, quantity,references)
         settings = dict(strategy)
     else:
         hits, orders = _orders(bars, buy_signal, sell_signal, quantity)
@@ -58,11 +60,30 @@ def run(payload):
                      "execution": "每股每交易日每方向取首次命中，信号完成后才提交委托"},
         "signals": hits,
         "input_rows": len(bars),
+        **({"previous_closes":payload["previous_closes"]} if references else {}),
         **({"screening": screening} if configured else {}),
     }
 
 
-def _features(bars):
+def _previous_closes(rows,bars):
+    if not isinstance(rows,list):
+        raise ValueError("昨收证据须为数组")
+    sessions={(b.ticker,clock(b.end).date()) for b in bars}
+    out={}
+    for row in rows:
+        if not isinstance(row,dict) or set(row)!={"symbol","trade_date","reference","known_at","source"}:
+            raise ValueError("昨收证据需要证券、交易日、当日原始价参考、已知时点和来源")
+        ticker=row["symbol"];day=date.fromisoformat(row["trade_date"])
+        known=clock(datetime.fromisoformat(row["known_at"]))
+        key=(ticker,day);value=row["reference"]
+        if (key not in sessions or key in out or type(value) not in (int,float) or not isfinite(value)
+                or value<=0 or known.date()>day or (known.date()==day and known.time()>time(9,30))
+                or not isinstance(row["source"],str) or not row["source"].strip()):
+            raise ValueError("昨收证据缺失、重复、无效或在开盘后才可知")
+        out[key]=value
+    return out
+
+def _features(bars,references=None):
     try:
         import polars as pl
     except ModuleNotFoundError as exc:
@@ -78,7 +99,15 @@ def _features(bars):
          "volume": b.volume / 100, "amount": b.amount}
         for b in bars
     ])
-    features = build_feature_frame(frame)
+    # The upstream function maps symbol to one reference; partition by session date.
+    if references:
+        parts=[]
+        for (day,),daily in frame.with_columns(pl.col("datetime").dt.date().alias("trade_date")).group_by("trade_date"):
+            prev={ticker:value for (ticker,d),value in references.items() if d==day}
+            parts.append(build_feature_frame(daily,prev_close=prev))
+        features=pl.concat(parts).sort(["symbol","datetime"])
+    else:
+        features = build_feature_frame(frame)
     if features.height != len(bars):
         raise ValueError("分时特征和原始分钟数量不一致")
     return features.iter_rows(named=True)
@@ -91,12 +120,15 @@ def _aligned(bars, rows):
         yield bar, row
 
 
-def _configured_orders(bars, strategy, quantity):
-    rows = _features(bars)
+def _configured_orders(bars, strategy, quantity,references=None):
+    rows = _features(bars,references)
     from .intraday_rules import conditions, matches, ranking
 
     rules = {side: conditions(strategy.get(f"{side}_conditions", [])) for side in ("buy", "sell")}
     rank = ranking(strategy.get("buy_rank"))
+    needs_reference=any(left=="pct_vs_prev_close" or right=="pct_vs_prev_close" for rule in rules.values() for left,_,right in rule) or bool(rank and rank[0]=="pct_vs_prev_close")
+    if needs_reference and {(b.ticker,clock(b.end).date()) for b in bars} - set(references or {}):
+        raise ValueError("昨收条件需要每个证券交易日的明确开盘前参考价证据")
     if not any(rules.values()) or (rank and not rules["buy"]):
         raise ValueError("至少配置一侧条件，买入排名需要买入条件")
 
