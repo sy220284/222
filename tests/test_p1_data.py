@@ -68,7 +68,7 @@ class TestP1Data(unittest.TestCase):
         s=Series("600519.SH","raw",e,"fixture",(Bar(d,10,10,10,10,100),))
         with tempfile.TemporaryDirectory() as td:
             w=Workspace(td)
-            with patch("alphastock.providers.calendar",return_value=[d,e]),patch("alphastock.workspace.baostock_series",return_value=s):
+            with patch("alphastock.providers.calendar",return_value=[d,e]),patch("alphastock.data_service.baostock_series",return_value=s):
                 r=w.dispatch("fetch_daily",{"ticker":s.ticker,"provider":"baostock","start":str(d),"as_of":str(e),"basis":"raw"})
             self.assertFalse(r["activated"])
             self.assertEqual(w.catalog(),[])
