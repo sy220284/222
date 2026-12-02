@@ -17,7 +17,10 @@ def main():
     p.add_argument("--limit",type=int,default=20);p.add_argument("--weights");p.add_argument("--port",type=int,default=8765)
     p.add_argument("--strategy",default="balanced_alpha")
     p.add_argument("--horizon",type=int,default=5);p.add_argument("--ledger");p.add_argument("--prediction-id",type=int)
-    p.add_argument("--market-json");p.add_argument("--tool");p.add_argument("--arguments",default="{}")
+    p.add_argument("--market-json");p.add_argument("--tool")
+    arguments=p.add_mutually_exclusive_group()
+    arguments.add_argument("--arguments",default="{}")
+    arguments.add_argument("--arguments-file",help="从文件读取 workspace-action 的 JSON 参数")
     p.add_argument("--sector");p.add_argument("--train-end",type=date.fromisoformat);p.add_argument("--valid-end",type=date.fromisoformat);p.add_argument("--test-end",type=date.fromisoformat)
     p.add_argument("--backend",choices=["lightgbm","ridge","qlib"],default="lightgbm");p.add_argument("--evidence-db")
     p.add_argument("--workspace");p.add_argument("--kronos-checkout");p.add_argument("--future-sessions");p.add_argument("--paths",type=int,default=10)
@@ -27,6 +30,7 @@ def main():
     p.add_argument("--replay-json");p.add_argument("--expressions")
     p.add_argument("--board");p.add_argument("--board-kind",choices=["industry","concept"],default="industry")
     a=p.parse_args()
+    if a.arguments_file and a.action!="workspace-action":p.error("--arguments-file 仅供 workspace-action 使用")
     backtest_config=None
     if a.backtest_config:
         with open(a.backtest_config,encoding="utf-8") as f:backtest_config=load(f)
@@ -52,7 +56,10 @@ def main():
             from .mcp import serve as serve_mcp
             serve_mcp(w);return
         if not a.tool:p.error("workspace-action 需要 --tool 操作名")
-        print(json.dumps(w.dispatch(a.tool,loads(a.arguments)),ensure_ascii=False,indent=2,allow_nan=False));return
+        if a.arguments_file:
+            with open(a.arguments_file,encoding="utf-8") as f:args=load(f)
+        else:args=loads(a.arguments)
+        print(json.dumps(w.dispatch(a.tool,args),ensure_ascii=False,indent=2,allow_nan=False));return
     if a.action in ("chip","dragon-tiger","announcements","news","concepts","members","breadth","market-session"):
         from . import marketdata as md
         if a.action=="concepts": result=md.concepts()

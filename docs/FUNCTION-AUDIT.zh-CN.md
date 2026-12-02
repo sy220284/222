@@ -60,6 +60,12 @@
 
 筹码补缺：直接提取 a-stock-data §4.6 完整三角筹码递推及 FinGenius 原生套牢/集中度阈值，已有 chip-model 路径一次获取原始价/后复权/真实换手，同时给出 go-stock 与三角模型、70/90成本区间、套牢、迁移、稳定性及集中度变化；不接入上游缺数据时生成假默认值或无证据的主力持仓判断。P2实源脚本增加原生算法断言。
 
+## 桌面与 Agent 研究链路接线
+
+- `ipo-calendar` 复用 a-stock-data 原生 IPO 查询与字段转换，保持未来申购排期及未定价空值。当前日历独立于历史事件。机构调研 `detail` 与筹码 `include_history` 已开放给工作台、CLI 和 MCP。
+- 先查询公司事件或宏观数据，再将返回的 `run_id` 填入综合研判的 `evidence_run_ids`。同截至日、同证券的公司事件和同截至日的宏观结果可引用，归档保留完整来源、版本、质量和行数据。历史回填资料只参与回顾。调用 `research` 可在本地完成，显式调用 `deepseek-research` 沿用云端权限。
+- `minute-strategy` 固定复用 tick-stock-panel MIT 工作台分时特征源码。以开盘起连续一分钟证据计算累计 VWAP，上下穿信号生成委托，从信号结束后开始的区间模拟执行。分钟请求可通过桌面工作台、MCP 或 `alphastock workspace-action --workspace WORKDIR --tool minute-strategy --arguments-file INPUT.json` 提交。策略报告并列列出信号、委托、成交和拒单；见 P6 台账。
+
 88638fdd 验证：公司事件/宏观17/17（[实源](https://github.com/sy220284/222/actions/runs/46815102570)）、[P2双筹码实源](https://github.com/sy220284/222/actions/runs/46815102568)通过。
 
 P4原生财务与产业事件：固定Vibe-Research@bc2923981ea675d8310e59f2f0f07f1973fac7e9，移植calc七文件及24个原生函数（公式计算保留，修改包导入），接入 valuation-calc；财务摘要按上游字段及缺失矩阵与BaoStock披露日期交集，复用原生单季/TTM/同比/环比；移植卡口标题分类器、否定、新动作、去重和原始分类表，接入 industry-events，挂入综合研究可选来源。实际验收以新CI为准；商誉、应收、真实供销图和原始历史版本仍开放；TradingAgents-CN专有核心不复制，使用MIT上游等价能力补充。

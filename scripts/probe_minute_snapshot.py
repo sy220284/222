@@ -1,5 +1,6 @@
 """Pinned public dataset candidate; never treat conflicting volume as valid."""
 import argparse,hashlib,json
+from dataclasses import asdict
 from datetime import date,datetime,timedelta
 from pathlib import Path
 from urllib.request import urlopen,Request
@@ -7,6 +8,7 @@ from alphastock.historical_batch import HistoricalBatch
 from alphastock.p6_market import daily_pair
 from alphastock.minute_snapshot import aggregate_snapshot
 from alphastock.minute import Order,replay
+from alphastock.minute_strategy import run
 from alphastock.p5_validation import digest
 
 REPO="neigezhu/china-a-share-1min-ohlcv"
@@ -61,8 +63,15 @@ def main():
     result=replay(bars,orders,capital=100000,participation=.01,slippage=0)
     if any(o["status"]!=status for o,status in zip(result["orders"],["filled","rejected","filled"],strict=True)):
         raise ValueError("分钟回放未通过固定T+1往返测试")
+    minutes,_=aggregate_snapshot(TICKER,rows,raw,DAYS,REPO+"@"+REVISION,interval_minutes=1)
+    strategy=run({"bars":[{**asdict(b),"start":b.start.isoformat(),"end":b.end.isoformat()} for b in minutes],
+                  "strategy":{"quantity":100},"parameters":{"participation":.01,"slippage":0}})
+    signal_times={s["order_id"]:s["known_at"] for s in strategy["signals"]}
+    if not strategy["fills"] or any(signal_times[f["id"]]>=f["time"] for f in strategy["fills"]):
+        raise ValueError("真实分钟信号至撮合未通过因果验证")
     report={"manifest":MANIFEST,"file_sha256":h.hexdigest(),"audit":audit,"orders":result["orders"],"fills":result["fills"],
-            "return":result["net_return"],"production_allowed":False}
+            "return":result["net_return"],"intraday_strategy":{"signals":strategy["signals"],"orders":strategy["orders"],"fills":strategy["fills"]},
+            "production_allowed":False}
     (root/"report.json").write_text(json.dumps(report,ensure_ascii=False,allow_nan=False),encoding="utf-8")
     print(json.dumps(report,ensure_ascii=False,allow_nan=False),flush=True)
 

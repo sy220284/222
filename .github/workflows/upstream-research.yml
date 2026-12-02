@@ -7,6 +7,7 @@ on:
       - 'alphastock/vendor/a_stock_macro.py'
       - 'alphastock/upstream_research.py'
       - 'tests/test_upstream_research.py'
+      - 'tests/test_upstream_workflows.py'
       - 'scripts/probe_upstream_research.py'
       - '.github/workflows/upstream-research.yml'
   workflow_dispatch:
@@ -20,11 +21,12 @@ jobs:
           python-version: '3.11'
       - run: pip install -e '.[data]'
       - run: python -m unittest discover -s tests -p test_upstream_research.py -v
+      - run: python -m unittest discover -s tests -p test_upstream_workflows.py -v
   real:
     strategy:
       fail-fast: false
       matrix:
-        kind: [earnings-forecast, institution-survey, holder-trades, buyback, pledge, lockup, margin, block-trade, holder-count, dividend, pmi, social-financing, yield-curve, repo-fr, repo-fdr, lpr, calendar]
+        kind: [earnings-forecast, institution-survey, holder-trades, buyback, pledge, lockup, margin, block-trade, holder-count, dividend, pmi, social-financing, yield-curve, repo-fr, repo-fdr, lpr, calendar, ipo-calendar]
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:

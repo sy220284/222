@@ -171,6 +171,9 @@ class Workspace:
                 start=date.fromisoformat(a["start"]);d=date.fromisoformat(a["as_of"])
                 if name=="corporate-events":return corporate(a["kind"],a["ticker"],start,d,a.get("detail",False))
                 return macro(a["kind"],start,d,a.get("curve","all"),a.get("country","中国"),a.get("min_importance",1))
+            if name=="ipo-calendar":
+                from .upstream_research import ipo_schedule
+                return ipo_schedule(a.get("limit",100))
             if name=="valuation-calc":
                 from .financial_analysis import calculate
                 return calculate(a["function"],a["arguments"])
@@ -279,6 +282,9 @@ class Workspace:
             if name=="minute-replay":
                 from .minute import from_json
                 return from_json(a)
+            if name=="minute-strategy":
+                from .minute_strategy import run
+                return run(a)
             if name=="vibe":
                 from .vibe import query
                 return query(a["tool"],a.get("arguments",{}))
@@ -359,7 +365,7 @@ class Workspace:
                 if not self.config["kronos_checkout"]:raise ValueError("启动时尚未配置已审查的 Kronos 源码")
                 result=kronos(w._get(a["ticker"],a.get("as_of")),[date.fromisoformat(x) for x in a["future_sessions"]],self.config["kronos_checkout"],a.get("paths",10))
             elif name in ("research","deepseek-research"):
-                from .research import build,synthesize,synthesize_deepseek
+                from .research import archived_data,build,synthesize,synthesize_deepseek
                 selected=a.get("sources",[])
                 allowed={"flows","sina-flow","chip","chip-model","dragon-tiger","announcements","news","fundamentals","financial-reconstruction","financial-analysis","industry-events","industry-chain","historical-industry"}
                 if not isinstance(selected,list) or any(x not in allowed for x in selected):raise ValueError("研究证据来源无效")
@@ -367,6 +373,7 @@ class Workspace:
                 from .prediction_evidence import archived_predictions
                 with closing(evidence.connect(self.path)) as db:
                     extras=archived_predictions(db,s,a.get("prediction_run_ids",[]),restore)
+                    extras.update(archived_data(db,s,a.get("evidence_run_ids",[])))
                 for source_name in dict.fromkeys(selected):
                     try:
                         extras[source_name]=self.dispatch(source_name,{"ticker":s.ticker,"as_of":s.as_of.isoformat(),"start":a.get("start",s.bars[0].day.isoformat())})

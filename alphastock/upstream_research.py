@@ -17,6 +17,28 @@ def _envelope(kind,start,end,rows,url,quality="historical_reconstructed",**extra
     return {"dataset":kind,"start":str(start),"as_of":str(end),"rows":rows,"source":"a-stock-data",
             "source_url":url,"revision":REVISION,"observed_at":_now().isoformat(),"quality":quality,
             "pit_is_exact":False,"status":"available" if rows else "empty_unverified",**extra}
+
+def ipo_schedule(limit=100):
+    from .vendor.a_stock_events import DATACENTER_URL, ipo_calendar
+
+    if type(limit) is not int or not 1 <= limit <= 500:
+        raise ValueError("新股日历最多查询500条")
+    rows = _rows(ipo_calendar(limit=limit))
+    observed = _now()
+    today = observed.astimezone(CN).date().isoformat()
+    return {
+        "dataset": "ipo-calendar",
+        "as_of": today,
+        "observed_at": observed.isoformat(),
+        "source": "a-stock-data",
+        "source_url": DATACENTER_URL + "?reportName=RPTA_APP_IPOAPPLY",
+        "revision": REVISION,
+        "quality": "current_schedule",
+        "pit_is_exact": False,
+        "status": "available" if rows else "empty_unverified",
+        "rows": rows,
+        "limitations": ["当前供应商快照，含未来申购排期，未定价字段保留空值"],
+    }
 # Exact report and field contract from upstream sections 3.6 / 4.1–4.4,
 # using upstream strict paginator rather than legacy first-page/zero defaults.
 RAW_REPORTS={"lockup":("RPT_LIFT_STAGE","SECURITY_CODE","FREE_DATE"),

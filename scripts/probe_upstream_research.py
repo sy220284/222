@@ -1,7 +1,7 @@
 from datetime import date,timedelta,datetime
 from zoneinfo import ZoneInfo
 import sys,json
-from alphastock.upstream_research import corporate,macro,CORPORATE_TYPES
+from alphastock.upstream_research import corporate,ipo_schedule,macro,CORPORATE_TYPES
 kind=sys.argv[1]
 today=datetime.now(ZoneInfo("Asia/Shanghai")).date()
 end=today-timedelta(days=1);start=end-timedelta(days=90)
@@ -22,6 +22,7 @@ if kind in CORPORATE_TYPES:
         r=corporate(kind,ticker,first,end)
         assert r["rows"],"positive control stock not retrievable"
         print(json.dumps({"positive_control":ticker,"date":raw[0][field]},ensure_ascii=False),flush=True)
+elif kind=="ipo-calendar":r=ipo_schedule()
 elif kind=="pmi":r=macro(kind,today,today)
 elif kind=="social-financing":r=macro(kind,date(2025,1,1),date(2025,12,31))
 else:r=macro(kind,start,end)

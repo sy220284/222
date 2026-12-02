@@ -198,8 +198,12 @@ def replay(bars,orders,capital=100000,participation=.05,commission=.0003,slippag
                            "limitations":["没有队列位置和逐笔订单簿；VWAP成交为研究模型","同一时间桶卖款不能资助买单",
                                           "订单仅当日有效；部分成交股数不等于委托手数","过期估值明确标记；跨日公司行动须提供明确事件；未知事件或缺日历不构成完整实源验收；不用于真实下单"]}}
 
-def from_json(payload):
+def execution_inputs(payload):
     bars=[Minute(**{**b,"start":datetime.fromisoformat(b["start"]),"end":datetime.fromisoformat(b["end"])}) for b in payload["bars"]]
-    orders=[Order(**{**o,"submitted":datetime.fromisoformat(o["submitted"]),"cancel_at":datetime.fromisoformat(o["cancel_at"]) if o.get("cancel_at") else None}) for o in payload["orders"]]
     actions={t:[CorporateAction.from_payload(e) for e in values] for t,values in payload.get("actions",{}).items()}
-    return replay(bars,orders,actions=actions,**payload.get("parameters",{}))
+    return bars,actions,payload.get("parameters",{})
+
+def from_json(payload):
+    bars,actions,parameters=execution_inputs(payload)
+    orders=[Order(**{**o,"submitted":datetime.fromisoformat(o["submitted"]),"cancel_at":datetime.fromisoformat(o["cancel_at"]) if o.get("cancel_at") else None}) for o in payload["orders"]]
+    return replay(bars,orders,actions=actions,**parameters)

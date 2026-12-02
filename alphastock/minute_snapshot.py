@@ -6,7 +6,9 @@ from .domain import symbol
 from .minute import Minute,CN
 from .rules import money
 
-def aggregate_snapshot(ticker,rows,daily,days,source):
+def aggregate_snapshot(ticker,rows,daily,days,source,*,interval_minutes=5):
+    if type(interval_minutes) is not int or interval_minutes not in (1,5):
+        raise ValueError("快照聚合仅支持1分钟或5分钟")
     ticker=symbol(ticker);code,exchange=ticker.split(".")
     if not source or not days or list(days)!=sorted(set(days)) or daily.ticker!=ticker or daily.basis!="raw":
         raise ValueError("分钟快照身份无效")
@@ -59,12 +61,12 @@ def aggregate_snapshot(ticker,rows,daily,days,source):
              "amount_relative_diff":float(abs(amount_diff)/Decimal(str(b.amount))) if b.amount>0 else None}
         audit.append(rec)
         for start in (start1,start2):
-            for n in range(1,25):
-                end=start+timedelta(minutes=5*n)
-                bucket=[values[end-timedelta(minutes=i)] for i in range(4,-1,-1)]
+            for n in range(1,120//interval_minutes+1):
+                end=start+timedelta(minutes=interval_minutes*n)
+                bucket=[values[end-timedelta(minutes=i)] for i in range(interval_minutes-1,-1,-1)]
                 q=sum(r[1] for r in bucket);a=sum((r[2] for r in bucket),Decimal(0))
                 prices=[bucket[0][0][0],max(r[0][1] for r in bucket),min(r[0][2] for r in bucket),bucket[-1][0][3]]
                 if prices[1]>money(b.limit_up) or prices[2]<money(b.limit_down):raise ValueError("分钟超出规则限价")
-                result.append(Minute(ticker,end-timedelta(minutes=5),end,*map(float,prices),q,float(a),False,b.limit_up,b.limit_down,source=source))
+                result.append(Minute(ticker,end-timedelta(minutes=interval_minutes),end,*map(float,prices),q,float(a),False,b.limit_up,b.limit_down,source=source))
     strict=all(r["share_match"] and r["price_match"] and r["amount_relative_diff"] is not None and r["amount_relative_diff"]<=.0001 for r in audit)
     return result,{"days":audit,"strict_pass":strict,"scope":"完整原始1分钟量额与日线对照；09:30/13:00边界记录不参与随后VWAP成交；固定末端标签研究假设"}

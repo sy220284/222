@@ -7,6 +7,13 @@ def _schema(properties,required=()):
     return {"type":"object","properties":properties,"required":list(required),"additionalProperties":False}
 S={"type":"string"}
 I={"type":"integer"}
+B={"type":"boolean"}
+O={"type":"object"}
+OBJ_LIST={"type":"array","items":O}
+RESEARCH_FIELDS={"ticker":S,"as_of":S,"benchmark":S,"sector":S,"start":S,
+                 "sources":{"type":"array","items":S},
+                 "prediction_run_ids":{"type":"array","items":I},
+                 "evidence_run_ids":{"type":"array","items":I}}
 TOOLS=[
  {"name":"technical","description":"直接移植的量价因子与通道分析，原始VWAP独立","inputSchema":_schema({"ticker":S,"as_of":S},["ticker"])},
  {"name":"forecast","description":"历史非重叠收益区间基准预测；不是校准概率","inputSchema":_schema({"ticker":S,"as_of":S,"horizon":I},["ticker"])},
@@ -22,8 +29,11 @@ WORKSPACE_TOOLS=[
  {"name":"valuation-calc","description":"Vibe-Research原生估值与财务公式（function与arguments）；包括PE、PEG、TTM、财报反应、技术指标、筹码","inputSchema":_schema({"function":S,"arguments":{"type":"object"}},["function","arguments"])},
  {"name":"financial-analysis","description":"真实累计财务、单季、TTM、同比和环比，独立核对披露日期","inputSchema":_schema({"ticker":S,"as_of":S,"years":I},["ticker","as_of"])},
  {"name":"industry-events","description":"上游产业卡口事件识别，保留公告、新闻来源与原始证据","inputSchema":_schema({"ticker":S,"start":S,"as_of":S},["ticker","start","as_of"])},
- {"name":"corporate-events","description":"上游公司事件与资金专项：earnings-forecast/institution-survey/holder-trades/buyback/pledge/lockup/margin/block-trade/holder-count/dividend","inputSchema":_schema({"ticker":S,"start":S,"as_of":S,"kind":S},["ticker","start","as_of","kind"])},
+ {"name":"corporate-events","description":"上游公司事件与资金专项，机构调研可展开明细","inputSchema":_schema({"ticker":S,"start":S,"as_of":S,"kind":S,"detail":B},["ticker","start","as_of","kind"])},
  {"name":"macro-data","description":"上游宏观数据：pmi/social-financing/yield-curve/repo-fr/repo-fdr/lpr/calendar","inputSchema":_schema({"start":S,"as_of":S,"kind":S,"curve":S,"country":S,"min_importance":I},["start","as_of","kind"])},
+ {"name":"ipo-calendar","description":"当前新股申购日历，含未来排期","inputSchema":_schema({"limit":I})},
+ {"name":"research","description":"本地综合研判，按资料记录编号引用已归档的公司事件与宏观数据","inputSchema":_schema(RESEARCH_FIELDS,["ticker"])},
+ {"name":"minute-strategy","description":"基于已完成分钟行情的上游VWAP穿越信号生成研究委托并模拟撮合","inputSchema":_schema({"bars":OBJ_LIST,"strategy":O,"actions":O,"parameters":O},["bars","strategy"])},
  {"name":"model-status","description":"查看模型配置状态，不显示密钥、不调用云端","inputSchema":_schema({})},
  {"name":"historical-industry","description":"按生效日查询申万历史分类","inputSchema":_schema({"ticker":S,"as_of":S},["ticker","as_of"])},
  {"name":"financial-reconstruction","description":"披露日期可核对的历史回填财务数据，非严格PIT","inputSchema":_schema({"ticker":S,"as_of":S,"years":I},["ticker","as_of"])},
@@ -33,7 +43,7 @@ WORKSPACE_TOOLS=[
  {"name":"market-window","description":"逐日前缀情绪周期与核验场次","inputSchema":_schema({"as_of":S,"days":I,"source":S},["as_of"])},
  {"name":"theme-session","description":"真实涨停原因题材树","inputSchema":_schema({"as_of":S,"source":S},["as_of"])},
  {"name":"wave-calibration","description":"固定时点隔离的历史波浪目标校准","inputSchema":_schema({"ticker":S,"as_of":S,"split":S,"horizon":I,"threshold":{"type":"number"},"min_samples":I},["ticker","split"])},
- {"name":"chip-model","description":"真实换手与成交量筹码估算","inputSchema":_schema({"ticker":S,"start":S,"as_of":S,"bins":I},["ticker","start","as_of"])},
+ {"name":"chip-model","description":"真实换手与成交量筹码估算，可返回逐日历史","inputSchema":_schema({"ticker":S,"start":S,"as_of":S,"bins":I,"include_history":B},["ticker","start","as_of"])},
  {"name":"wave-validation","description":"历史确认时点波浪目标核验","inputSchema":_schema({"ticker":S,"as_of":S,"start":S,"horizon":I,"threshold":{"type":"number"}},["ticker"])},
  {"name":"portfolio-backtest","description":"基于已有行情的组合模拟","inputSchema":_schema({"as_of":S,"targets":{"type":"object"},"parameters":{"type":"object"},"actions":{"type":"object"}},["targets"])},
  {"name":"model-cost-benchmark","description":"对已登记模型、冻结历史成分及行情执行实际数据湖成本对照，不重新训练","inputSchema":_schema({"model_run_id":I,"calendar_run_id":I,"provider":S,"parameters":{"type":"object"}},["model_run_id","calendar_run_id"])},
@@ -44,9 +54,18 @@ WORKSPACE_TOOLS=[
  {"name":"run-detail","description":"读取指定研究记录","inputSchema":_schema({"id":I},["id"])}
 ]
 CLOUD_TOOLS=[
- {"name":"deepseek-research","description":"显式使用DeepSeek云端综合研判，发送已有研究证据并产生API费用","inputSchema":_schema({"ticker":S,"as_of":S,"benchmark":S,"sector":S,"mode":S,"prediction_run_ids":{"type":"array","items":I}},["ticker"])},
+ {"name":"deepseek-research","description":"显式使用DeepSeek云端综合研判，发送已有研究证据并产生API费用","inputSchema":_schema({**RESEARCH_FIELDS,"mode":S},["ticker"])},
  {"name":"deepseek-text","description":"显式将输入金融文本发送DeepSeek分类，会产生API费用","inputSchema":_schema({"texts":{"type":"array","items":S},"mode":S},["texts"])}
 ]
+
+def _matches(schema,value):
+    kind=schema["type"]
+    if kind=="array":
+        return isinstance(value,list) and all(_matches(schema["items"],item) for item in value)
+    if kind=="number":
+        return type(value) in (int,float)
+    return type(value) is {"integer":int,"boolean":bool,"string":str,"object":dict}[kind]
+
 def dispatch(workbench,req):
     if not isinstance(req,dict) or not isinstance(req.get("method"),str):
         return {"jsonrpc":"2.0","id":req.get("id") if isinstance(req,dict) else None,"error":{"code":-32600,"message":"Invalid Request"}}
@@ -68,8 +87,7 @@ def dispatch(workbench,req):
                 if schema is None or not isinstance(args,dict) or not set(args)<=set(schema["properties"]) or not set(schema["required"])<=set(args):
                     raise ValueError("未知工具或参数不符合白名单")
                 for k,v in args.items():
-                    typ=schema["properties"][k]["type"]
-                    if not ((typ=="integer" and type(v) is int) or (typ=="number" and type(v) in (int,float)) or (typ=="string" and isinstance(v,str)) or (typ=="object" and isinstance(v,dict)) or (typ=="array" and isinstance(v,list) and all((isinstance(x,str) if schema["properties"][k]["items"]["type"]=="string" else type(x) is int) for x in v))):raise ValueError("参数类型错误："+k)
+                    if not _matches(schema["properties"][k],v):raise ValueError("参数类型错误："+k)
                 payload=workbench.dispatch(name,args)
                 result={"content":[{"type":"text","text":json.dumps(payload,ensure_ascii=False,allow_nan=False)}],"isError":False}
             except (TypeError,ValueError,KeyError,ArithmeticError,RuntimeError,ImportError,OSError) as e:
