@@ -1,0 +1,40 @@
+name: React工作台构建与资产核验
+on:
+  push:
+    branches: ['integration/**']
+    paths: ['frontend/**','.github/workflows/frontend-build.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: 安装并构建
+        working-directory: frontend
+        run: |
+          if [ -f package-lock.json ]; then npm ci; else npm install --no-audit --no-fund; fi
+          npm run build
+      - name: 输出首次锁文件和构建资产
+        run: |
+          python - <<'PY'
+          import base64
+          from pathlib import Path
+          paths=[Path('frontend/package-lock.json'),*sorted(Path('frontend/dist').rglob('*'))]
+          for p in paths:
+              if not p.is_file():continue
+              content=base64.b64encode(p.read_bytes()).decode()
+              for i in range(0,len(content),12000):
+                  print('FRONTEND_ASSET|'+str(p)+'|'+str(i//12000)+'|'+content[i:i+12000],flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-frontend
+          path: |
+            frontend/package-lock.json
+            frontend/dist/
