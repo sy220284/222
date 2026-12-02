@@ -32,22 +32,19 @@ STRATEGY = {
 }
 
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--checkpoint", required=True, type=Path)
-    args = parser.parse_args()
-    args.checkpoint.mkdir(parents=True, exist_ok=True)
-    daily = {day: daily_package(day)["rows"] for day in DAYS}
+def load_verified_minutes(checkpoint, days):
+    checkpoint.mkdir(parents=True, exist_ok=True)
+    daily = {day: daily_package(day)["rows"] for day in days}
     bars, coverage = [], {}
     for ticker, (file, expected_hash) in FILES.items():
-        path = args.checkpoint / f"{ticker}.parquet"
+        path = checkpoint / f"{ticker}.parquet"
         download_verified(path, file, expected_hash)
         rows = pq.read_table(path, filters=[
-            ("timestamp", ">=", datetime.combine(DAYS[0], time.min)),
-            ("timestamp", "<", datetime.combine(DAYS[-1] + timedelta(days=1), time.min)),
+            ("timestamp", ">=", datetime.combine(days[0], time.min)),
+            ("timestamp", "<", datetime.combine(days[-1] + timedelta(days=1), time.min)),
         ]).to_pylist()
         day_bars = []
-        for day in DAYS:
+        for day in days:
             hits = [r for r in daily[day] if r["symbol"] == ticker and r["status"] == "priced"]
             if len(hits) != 1 or hits[0]["name"].startswith(("ST", "*ST")):
                 raise ValueError(f"{ticker} {day} 缺少普通交易状态的日线校验样本")
@@ -56,13 +53,21 @@ def main():
             day_bars.append(Bar(
                 day, row["open"], row["high"], row["low"], row["close"], row["volume_shares"],
                 False, rule.upper, rule.lower, amount=row["amount_cny"]))
-        series = Series(ticker, "raw", DAYS[-1], "通达信盘后包，规则推算普通限价", tuple(day_bars))
-        minutes, audit = aggregate_snapshot(ticker, rows, series, DAYS, f"{REPO}@{REVISION}", interval_minutes=1)
-        if not audit["strict_pass"] or len(minutes) != 480:
+        series = Series(ticker, "raw", days[-1], "通达信盘后包，规则推算普通限价", tuple(day_bars))
+        minutes, audit = aggregate_snapshot(ticker, rows, series, days, f"{REPO}@{REVISION}", interval_minutes=1)
+        if not audit["strict_pass"] or len(minutes) != 240*len(days):
             raise ValueError(f"{ticker} 跨板块分钟对账失败：{audit}")
         coverage[ticker] = {"minutes": len(minutes), "file_sha256": expected_hash, **audit}
         bars.extend({**asdict(b), "start": b.start.isoformat(), "end": b.end.isoformat()} for b in minutes)
 
+    return bars,coverage
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--checkpoint", required=True, type=Path)
+    args = parser.parse_args()
+    bars,coverage=load_verified_minutes(args.checkpoint,DAYS)
     workspace = Workspace(args.checkpoint / "workspace")
     payload = {"bars": bars, "strategy": STRATEGY, "parameters": {"participation": .05, "slippage": 0}}
     desktop = workspace.dispatch("minute-strategy", payload)

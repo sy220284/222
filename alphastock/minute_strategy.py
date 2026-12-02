@@ -11,6 +11,9 @@ DOWN = "signal_intraday_avg_cross_down"
 
 
 def run(payload):
+    if "optimization" in payload:
+        from .minute_optimization import optimize
+        return optimize(payload)
     strategy = payload["strategy"]
     if not isinstance(strategy, dict):
         raise ValueError("分钟策略须为对象")

@@ -44,7 +44,7 @@ WORKSPACE_TOOLS=[
  {"name":"macro-data","description":"上游宏观数据：pmi/social-financing/yield-curve/repo-fr/repo-fdr/lpr/calendar","inputSchema":_schema({"start":S,"as_of":S,"kind":S,"curve":S,"country":S,"min_importance":I},["start","as_of","kind"])},
  {"name":"ipo-calendar","description":"当前新股申购日历，含未来排期","inputSchema":_schema({"limit":I})},
  {"name":"research","description":"本地综合研判，按资料记录编号引用已归档的公司事件与宏观数据","inputSchema":_schema(RESEARCH_FIELDS,["ticker"])},
- {"name":"minute-strategy","description":"分钟预设或多条件策略。strategy 支持 buy_conditions、sell_conditions（left/op/right）、buy_rank（field/direction/limit）及 quantity，按共享资金模拟撮合","inputSchema":_schema({"bars":OBJ_LIST,"strategy":O,"actions":O,"parameters":O,"previous_closes":OBJ_LIST},["bars","strategy"])},
+ {"name":"minute-strategy","description":"分钟预设或多条件策略及按完整交易日滚动选参。strategy为单次策略或固定基准；optimization包含sessions、train、test、holdout、candidates；共享资金与同口径费用","inputSchema":_schema({"bars":OBJ_LIST,"strategy":O,"actions":O,"parameters":O,"previous_closes":OBJ_LIST,"optimization":O},["bars","strategy"])},
  {"name":"model-status","description":"查看模型配置状态，不显示密钥、不调用云端","inputSchema":_schema({})},
  {"name":"historical-industry","description":"按生效日查询申万历史分类","inputSchema":_schema({"ticker":S,"as_of":S},["ticker","as_of"])},
  {"name":"financial-reconstruction","description":"披露日期可核对的历史回填财务数据，非严格PIT","inputSchema":_schema({"ticker":S,"as_of":S,"years":I},["ticker","as_of"])},
