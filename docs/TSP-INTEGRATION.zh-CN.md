@@ -26,3 +26,7 @@
 使用原生 DataEngine.open_reader、BarQuery 和 HistoryQuery；按固定快照查询原生证券与历史数据，保留原生数据集、修订、来源、可知时间和完整精度原记录；转换到 222 行情时保持股数/人民币，不猜测停牌、限价、开盘容量。只有身份、历史版本、交易日历完整且历史日内可知的输入才能显式激活。最新重建或不完整证据仅归档，不改活动行情。
 安装（研究环境）：`python -m pip install -e . ./upstream/tick-stock-panel/packages/tivelo-contracts ./upstream/tick-stock-panel/packages/tivelo-data`。在启动时配置 `ALPHASTOCK_TIVELO_ROOT` 指向已发布原生湖。通过 `alphastock workspace-action --tool tsp-native-snapshot --arguments-file args.json --workspace ...` 调用；桌面统一 API 与已授权数据 MCP 共用契约。
 参数：snapshot_id、instrument_id、ticker、basis（raw/hfq）、start、as_of、activate（默认 false）。严格历史身份需要原生 instrument 数据集；缺失拒绝，前复权锚点不明确暂不接入。调用交易日历进行覆盖核验。该链路为原生市场数据互通，不能作为实际历史撮合证据。验收见 tsp-native 工作流；合成原生引擎测试与真实市场数据验收分别登记。
+
+## 第二条实际融合链路：TSP 原生工作台 → 222 研究服务
+通过上游原生前后端扩展注册，新增侧栏研究页和个股详情研究标签。复用 TSP 自身的请求客户端、查询缓存、路由与会话。仅通过显式配置的本机 222 HTTP 服务端口调用 catalog/analyze/technical/forecast，使用 222 会话令牌及严格参数校验；不转发任意工具、地址、云模型或写入操作。以 222 激活快照为研究来源，保留结果证据摘要。原始上游树与锁文件仍未改动。
+使用 Python 3.12+ 执行 python scripts/prepare_tsp_workbench.py /path/to/new/build，生成独立构建目录。组装不启动任何服务。配置 ALPHASTOCK_TSP_ALPHA_PORT 指向用户主动启动的 222 服务后，可验证扩展路由与界面构建。尚未解除 TSP 主应用自动启动调度器的冲突，因此不将该构建作为正式桌面启动入口；运行主应用前须完成启动生命周期门禁。工作台专项工作流验证实际注册、HTTP/MCP证据一致、原生前端组件测试及构建，不启用上游主应用或定时任务。
