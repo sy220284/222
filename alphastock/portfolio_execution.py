@@ -6,6 +6,7 @@ from decimal import Decimal
 from math import isfinite
 from .rules import money,stamp_rate,buy_quantity,sell_quantity,quantity_grid,transfer_rate
 from .settlement import CorporateAction,SettlementBook
+from .execution_fees import fill_fees,affordable_buy
 
 def rebalance(raw,adjusted,targets,capital=100000,commission=.0003,slippage=.001,participation=None,actions=None,transfer=None):
     if not raw or set(raw)!=set(adjusted) or not isfinite(capital) or capital<=0 or not 0<=commission<1 or not 0<=slippage<1:
@@ -63,17 +64,14 @@ def rebalance(raw,adjusted,targets,capital=100000,commission=.0003,slippage=.001
                         else:
                             cap=int(b.opening_volume*participation)
                             q=min(q,sell_quantity(t,cap,pos[t]) if side=="sell" else buy_quantity(t,cap))
-                    def fee(n):
-                        gross=n*price
-                        return max(Decimal("5"),money(gross*Decimal(str(commission))))+(money(gross*stamp_rate(day)) if side=="sell" else 0)+money(gross*(Decimal(str(transfer)) if transfer is not None else transfer_rate(t,day)))
+                    def fee(n):return fill_fees(t,day,side,n,price,commission,transfer=transfer)
                     if side=="buy" and not reason:
-                        _,step=quantity_grid(t)
-                        q=min(q,buy_quantity(t,int(cash/price)))
-                        while q and price*q+fee(q)>cash:q=buy_quantity(t,q-step)
+                        q=affordable_buy(t,q,cash,price,fee)
                     if not q:reason=reason or "LOT_OR_CASH_OR_LIQUIDITY"
                     if reason:fills.append({"day":str(day),"symbol":t,"side":side,"status":"rejected","reason":reason});continue
-                    cost=fee(q);cash+=price*q-cost if side=="sell" else -price*q-cost;pos[t]+= -q if side=="sell" else q
-                    fills.append({"day":str(day),"symbol":t,"side":side,"status":"filled","quantity":q,"price":float(price),"fee":float(cost)})
+                    cost=fee(q);cash+=price*q-cost.total if side=="sell" else -price*q-cost.total;pos[t]+= -q if side=="sell" else q
+                    fills.append({"day":str(day),"symbol":t,"side":side,"status":"filled","quantity":q,"price":float(price),**cost.payload(),
+                                  "target_delta":abs(delta),"unfilled_target_shares":abs(delta)-q})
             # Each decision executes on one next session only. A later close may issue a new decision.
             pending=None
         value=cash+sum(pos[t]*money(bars[t].close) for t in symbols)+book.receivable_value({t:b.close for t,b in bars.items()})

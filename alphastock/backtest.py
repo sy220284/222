@@ -9,6 +9,7 @@ from .analysis import sma
 from .rules import money,stamp_rate,buy_quantity,sell_quantity,transfer_rate
 
 from .settlement import CorporateAction,SettlementBook
+from .execution_fees import fill_fees,affordable_buy
 
 def ma_cross(signal:Series,short=5,long=20):
     if not 1<=short<long: raise ValueError("均线参数无效")
@@ -18,7 +19,7 @@ def ma_cross(signal:Series,short=5,long=20):
 def run(raw:Series,signal:Series,targets,capital=100000,commission=.0003,stamp=None,slippage=.001,actions=(),max_open_participation=None,transfer=None):
     if raw.asset_type!="stock" or signal.asset_type!="stock" or raw.basis!="raw" or raw.ticker!=signal.ticker or raw.as_of!=signal.as_of:
         raise ValueError("成交必须使用同证券同截至日原始价格")
-    if signal.basis=="raw": raise ValueError("策略信号必须指定复权行情")
+    if signal.basis!="hfq": raise ValueError("历史策略信号必须使用后复权行情，避免未来复权锚点")
     if raw.missing_suspended_sessions or signal.missing_suspended_sessions:
         raise ValueError("缺少停牌日行情的序列不可直接用于日线撮合；需要完整交易日状态与估值处理")
     dates=[b.day for b in raw.bars]
@@ -58,20 +59,16 @@ def run(raw:Series,signal:Series,targets,capital=100000,commission=.0003,stamp=N
             if price<=0: reason="INVALID_FILL_PRICE"
             if not reason and not b.unlimited and not b.limit_down<=float(price)<=b.limit_up: reason="SLIPPAGE_OUTSIDE_BAND"
             rate=Decimal(str(stamp)) if stamp is not None else stamp_rate(b.day)
-            def fees(q,sell):
-                gross=q*price
-                return max(Decimal("5"),money(gross*Decimal(str(commission))))+(money(gross*rate) if sell else 0)+money(gross*(Decimal(str(transfer)) if transfer is not None else transfer_rate(raw.ticker,b.day)))
+            def fees(q):
+                return fill_fees(raw.ticker,b.day,side,q,price,commission,stamp,transfer)
             cap=None
             if max_open_participation is not None and not reason:
                 if b.opening_volume is None: reason="MISSING_OPENING_LIQUIDITY"
                 else: cap=int(b.opening_volume*max_open_participation)
             q=shares
             if side=="buy" and not reason:
-                q=buy_quantity(raw.ticker,int(cash/price))
-                if cap is not None: q=min(q,buy_quantity(raw.ticker,cap))
-                from .rules import quantity_grid
-                _,step=quantity_grid(raw.ticker)
-                while q>0 and price*q+fees(q,False)>cash: q=buy_quantity(raw.ticker,q-step)
+                requested=int(cash/price) if cap is None else min(cap,int(cash/price))
+                q=affordable_buy(raw.ticker,requested,cash,price,fees)
                 if q<=0: reason="INSUFFICIENT_CASH_OR_LIQUIDITY"
             elif side=="sell" and not reason and cap is not None:
                 q=sell_quantity(raw.ticker,cap,shares)
@@ -79,11 +76,11 @@ def run(raw:Series,signal:Series,targets,capital=100000,commission=.0003,stamp=N
             if reason:
                 orders.append({"date":b.day.isoformat(),"side":side,"status":"rejected","reason":reason})
             else:
-                fee=fees(q,side=="sell")
-                cash+=price*q-fee if side=="sell" else -price*q-fee
+                cost=fees(q)
+                cash+=price*q-cost.total if side=="sell" else -price*q-cost.total
                 shares+=-q if side=="sell" else q
                 if side=="buy": entry_day=b.day
-                orders.append({"date":b.day.isoformat(),"side":side,"status":"filled","price":float(price),"shares":q,"fee":float(fee),"stamp_rate":float(rate),"remaining_shares":shares})
+                orders.append({"date":b.day.isoformat(),"side":side,"status":"filled","price":float(price),"shares":q,**cost.payload(),"stamp_rate":float(rate),"remaining_shares":shares})
         equity.append({"date":b.day.isoformat(),"equity":float(cash+shares*money(b.close)+book.receivable_value({raw.ticker:b.close})),**book.summary()})
         if b.day in targets: pending=targets[b.day]
     peak=equity[0]["equity"];dd=0

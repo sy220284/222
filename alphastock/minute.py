@@ -9,7 +9,8 @@ from decimal import Decimal
 from math import isfinite
 from zoneinfo import ZoneInfo
 from .domain import symbol
-from .rules import money,stamp_rate,buy_quantity,sell_quantity,quantity_grid
+from .rules import money,buy_quantity,sell_quantity
+from .execution_fees import fill_fees,affordable_buy
 
 CN=ZoneInfo("Asia/Shanghai")
 def clock(v):
@@ -69,9 +70,10 @@ class Order:
         if self.limit is not None and (not isfinite(self.limit) or self.limit<=0): raise ValueError("委托限价无效")
         if self.cancel_at is not None and clock(self.cancel_at)<clock(self.submitted): raise ValueError("撤单早于提交")
 
-def replay(bars,orders,capital=100000,participation=.05,commission=.0003,slippage=.001):
+def replay(bars,orders,capital=100000,participation=.05,commission=.0003,slippage=.001,stamp=None,transfer=None):
     if not bars or not isfinite(capital) or capital<=0 or not 0<participation<=1 or not 0<=commission<1 or not 0<=slippage<1:
         raise ValueError("回放参数无效")
+    if any(v is not None and not 0<=v<1 for v in (stamp,transfer)):raise ValueError("费用费率无效")
     if len({o.ident for o in orders})!=len(orders): raise ValueError("订单ID重复")
     bars=sorted(bars,key=lambda b:(clock(b.end),b.ticker))
     last_by_symbol={}
@@ -83,14 +85,9 @@ def replay(bars,orders,capital=100000,participation=.05,commission=.0003,slippag
     orders=sorted(orders,key=lambda o:(clock(o.submitted),o.ident))
     cash=money(capital);positions={};locked={};marks={};day=None
     remaining={o.ident:o.quantity for o in orders};gross_by_order={o.ident:Decimal("0") for o in orders}
-    commission_paid={o.ident:Decimal("0") for o in orders}
     status={o.ident:"pending" for o in orders};fills=[];nav=[]
     def fee(o,q,p):
-        gross=Decimal(q)*p
-        target=max(Decimal("5"),money((gross_by_order[o.ident]+gross)*Decimal(str(commission))))
-        fee_delta=target-commission_paid[o.ident]
-        tax=money(gross*stamp_rate(day)) if o.side=="sell" else Decimal("0")
-        return gross,target,fee_delta,tax
+        return fill_fees(o.ticker,day,o.side,q,p,commission,stamp,transfer,gross_by_order[o.ident])
     for b in bars:
         start,end=clock(b.start),clock(b.end)
         if day!=start.date():
@@ -119,23 +116,18 @@ def replay(bars,orders,capital=100000,participation=.05,commission=.0003,slippag
             if o.limit is not None and ((o.side=="buy" and float(price)>o.limit) or (o.side=="sell" and float(price)<o.limit)): continue
             requested=min(remaining[o.ident],available)
             if o.side=="buy":
-                q=buy_quantity(o.ticker,min(requested,int(cash/price)))
-                _,step=quantity_grid(o.ticker)
-                while q:
-                    gross,target,delta,tax=fee(o,q,price)
-                    if gross+delta+tax<=cash: break
-                    q=buy_quantity(o.ticker,q-step)
+                q=affordable_buy(o.ticker,requested,cash,price,lambda n:fee(o,n,price))
             else: q=sell_quantity(o.ticker,min(requested,sellable),sellable)
             if not q: continue
-            gross,target,delta,tax=fee(o,q,price);fee_total=delta+tax
-            gross_by_order[o.ident]+=gross;commission_paid[o.ident]=target
-            cash+=-gross-fee_total if o.side=="buy" else gross-fee_total
+            cost=fee(o,q,price);gross=q*price
+            gross_by_order[o.ident]+=gross
+            cash+=-gross-cost.total if o.side=="buy" else gross-cost.total
             positions[b.ticker]=pos+q if o.side=="buy" else pos-q
             if o.side=="buy": locked[b.ticker]=locked.get(b.ticker,0)+q
             remaining[o.ident]-=q;available-=q
             status[o.ident]="filled" if remaining[o.ident]==0 else "partial"
             fills.append({"id":o.ident,"symbol":o.ticker,"time":end.isoformat(),"side":o.side,"quantity":q,
-                          "price":float(price),"commission":float(delta),"stamp":float(tax),"cash_after":float(cash)})
+                          "price":float(price),**cost.payload(),"cash_after":float(cash)})
         # Use only the latest available marks across the portfolio, no future bars.
         nav.append({"time":end.isoformat(),"symbol":b.ticker,"equity":float(cash+sum(q*marks[k] for k,q in positions.items()))})
     # Day orders expire at the end of the observed session; expose partial quantity.
@@ -147,7 +139,7 @@ def replay(bars,orders,capital=100000,participation=.05,commission=.0003,slippag
                 status[o.ident]="expired"
     return {"fills":fills,"orders":[{"id":o.ident,"status":status[o.ident],"requested":o.quantity,"remaining":remaining[o.ident]} for o in orders],
             "cash":float(cash),"positions":positions,"equity":nav,"net_return":nav[-1]["equity"]/capital-1,
-            "assumptions":{"method":"next completed interval VWAP with capacity cap","participation":participation,"commission":commission,"slippage":slippage,
+            "assumptions":{"method":"next completed interval VWAP with capacity cap","participation":participation,"commission":commission,"slippage":slippage,"stamp":stamp if stamp is not None else "date_versioned","transfer":transfer if transfer is not None else "date_versioned",
                            "limitations":["没有队列位置和逐笔订单簿；VWAP成交为研究模型","订单仅当日有效","公司行动期间需另行结算；不用于真实下单"]}}
 
 def from_json(payload):
