@@ -37,3 +37,43 @@ class TestWalkforward(unittest.TestCase):
         out=walkforward(raw,a,train=20,test=10,parameters=[(2,5)],actions=[ev],execution={"slippage":0})
         self.assertTrue(out["folds"][0]["strategy"]["corporate_actions"])
         with self.assertRaises(ValueError):walkforward(raw,a,train=20,test=10,parameters=[(2,5)])
+
+    def test_unknown_session_keeps_last_confirmed_target_across_fold(self):
+        from alphastock.daily_strategy import targets,last_confirmed_before
+        r,a=pair()
+        bars=tuple(replace(b,suspended=None) if i==19 else b for i,b in enumerate(a.bars))
+        r=replace(r,bars=bars);a=replace(a,bars=bars)
+        for kind,value,params in (("ma",(2,5),{"parameters":[(2,5)]}),
+                                  ("dsl","rate(close, 3)",{"parameters":[],"expressions":["rate(close, 3)"]})):
+            with self.subTest(kind=kind):
+                sig=targets(a,kind,value)
+                self.assertNotIn(bars[19].day,sig)
+                self.assertEqual(last_confirmed_before(sig,bars[20].day),1)
+                report=walkforward(r,a,train=20,test=10,holdout=10,execution={"slippage":0},**params)
+                first=report["folds"][0]["strategy"]["orders"][0]
+                self.assertEqual(first["date"],str(bars[20].day))
+                self.assertEqual(first["side"],"buy")
+
+    def test_single_backtest_and_rolling_share_dsl(self):
+        from alphastock.service import Workbench
+        from alphastock.backtest import run
+        from alphastock.daily_strategy import targets
+        from alphastock.contracts import invoke
+        from alphastock.workspace import Workspace
+        from tempfile import TemporaryDirectory
+        r,a=pair()
+        expression="rate(close, 3)"
+        config={"expression":expression,"execution":{"slippage":0}}
+        expected=run(r,a,targets(a,"dsl",expression),slippage=0)
+        bench=Workbench({a.ticker:a},{r.ticker:r})
+        direct=bench.backtest(a.ticker,configuration=config)
+        self.assertEqual(direct["orders"],expected["orders"])
+        self.assertEqual(direct["equity"],expected["equity"])
+        self.assertEqual(direct["signal_definition"]["expression"],expression)
+        with self.assertRaisesRegex(ValueError,"只能选择一种"):
+            bench.backtest(a.ticker,configuration={**config,"conditions":[]})
+        with TemporaryDirectory() as tmp:
+            work=Workspace(tmp,{a.ticker:a},{r.ticker:r})
+            via=invoke(work,"backtest",{"ticker":a.ticker,"configuration":config})
+            self.assertEqual(via["orders"],direct["orders"])
+            self.assertEqual(via["equity"],direct["equity"])

@@ -13,9 +13,9 @@ from .dividend_tax import DividendTaxBook
 from .execution_fees import fill_fees,affordable_buy
 
 def ma_cross(signal:Series,short=5,long=20):
-    if not 1<=short<long: raise ValueError("均线参数无效")
+    if type(short) is not int or type(long) is not int or not 1<=short<long: raise ValueError("均线参数无效")
     x=[b.close for b in signal.bars];a=sma(x,short);b=sma(x,long)
-    return {bar.day:int(a[i]>b[i]) for i,bar in enumerate(signal.bars) if b[i] is not None}
+    return {bar.day:int(a[i]>b[i]) for i,bar in enumerate(signal.bars) if b[i] is not None and bar.suspended is False}
 
 def run(raw:Series,signal:Series,targets,capital=100000,commission=.0003,stamp=None,slippage=.001,actions=(),max_open_participation=None,transfer=None,initial_target=None,dividend_tax_mode="gross"):
     if raw.asset_type!="stock" or signal.asset_type!="stock" or raw.basis!="raw" or raw.ticker!=signal.ticker or raw.as_of!=signal.as_of:

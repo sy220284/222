@@ -73,3 +73,6 @@
 
 ## 日线原生条件与滚动选参补齐
 日线筛选输出 matched（缺失不入选），交易输出独立 nullable target（停牌、未知状态或未确定条件不产生新仓位目标）。原始 condition_result 保留用于解释；既有合法仓位目标继续按撮合器合同执行。滚动回测 configuration 新增 condition_sets（多个日线 AND 条件数组），与均线 parameters、DSL expressions 共用训练选参、样本外测试、最终留出及原始价成本撮合。例：{"parameters":[],"condition_sets":[[{"left":"close","op":">","right":"field:ma20"}]],"holdout":30}。Web、CLI、MCP 使用同一配置对象；未改变上游数值编译器及已完成的盘中撮合。新增停牌未知状态不误卖、候选去重、最终留出隔离回归；实际结果见本提交CI，P6门禁仍开放。
+
+## 统一日线策略目标与滚动边界
+均线、DSL、原生日线条件通过 daily_strategy 统一生成目标；仅停牌状态明确为交易且指标/条件有值时发出新目标。同步回测 configuration.expression 支持原有因果DSL（大于0持仓），与 conditions 互斥，复用滚动选参的目标计算。滚动测试首日使用严格早于首日的最近一次已确认目标；此前一日缺失或未知停牌不会抹掉先前目标。各折独立现金与相同原始价撮合规则保留。新增边界、单次/滚动及公共接口对照用例；实源成本和P6门禁仍开放。

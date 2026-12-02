@@ -1,9 +1,9 @@
 """Disjoint rolling windows and a final holdout, same execution assumptions."""
 from dataclasses import replace
 import json
-from .backtest import run,ma_cross
+from .backtest import run
+from .daily_strategy import targets,last_confirmed_before
 from .settlement import CorporateAction
-from .factors import compute
 from .evidence import canonical,series_payload
 from hashlib import sha256
 
@@ -45,19 +45,11 @@ def walkforward(raw,adjusted,train=120,test=30,parameters=((5,20),(10,30),(10,60
     def slice_s(s,start,end):
         b=s.bars[start:end]
         return replace(s,bars=b,as_of=b[-1].day,missing_suspended_sessions=())
-    def targets(s,candidate):
-        kind,value=candidate
-        if kind=="ma":return ma_cross(s,*value)
-        if kind=="conditions":
-            from .daily_signals import targets as condition_targets
-            return condition_targets(s,json.loads(value))
-        values=compute(s,value)
-        return {b.day:int(v>0) for b,v in zip(s.bars,values,strict=True) if v is not None}
     def execute(start,end,candidate):
         r=slice_s(raw,start,end);a=slice_s(adjusted,start,end)
-        sig=targets(slice_s(adjusted,0,end),candidate) if candidate else {}
+        sig=targets(slice_s(adjusted,0,end),candidate[0],json.loads(candidate[1]) if candidate[0]=="conditions" else candidate[1]) if candidate else {}
         prior=days[start-1] if start else None
-        initial=sig.get(prior) if candidate else (1 if prior else None)
+        initial=last_confirmed_before(sig,days[start]) if candidate else (1 if prior else None)
         available=set(days[start:end])
         t={d:v for d,v in sig.items() if d in available} if candidate else {r.bars[0].day:1}
         ev=[e for e in actions if r.bars[0].day<=e.day<=r.as_of]

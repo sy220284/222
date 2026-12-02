@@ -3,7 +3,7 @@ from datetime import date
 from .analysis import report
 from .waves import candidates
 from .screening import screen
-from .backtest import run,ma_cross
+from .backtest import run
 from .walkforward import walkforward
 from .market import Pool,sentiment
 from .portfolio import risk
@@ -56,16 +56,20 @@ class Workbench:
     def backtest(self,ticker,as_of=None,short=5,long=20,configuration=None):
         from .settlement import CorporateAction
         cfg=dict(configuration or {})
-        if not set(cfg)<={"actions","execution","conditions"}:raise ValueError("未知回测配置")
+        if not set(cfg)<={"actions","execution","conditions","expression"}:raise ValueError("未知回测配置")
+        if "conditions" in cfg and "expression" in cfg:raise ValueError("日线策略条件与DSL表达式只能选择一种")
         opts=dict(cfg.get("execution",{}))
         if not set(opts)<={"capital","commission","stamp","slippage","max_open_participation","transfer","dividend_tax_mode"}:raise ValueError("未知撮合参数")
         raw,s=self._pair(ticker,as_of)
-        from .daily_signals import targets
-        signal=targets(s,cfg["conditions"]) if "conditions" in cfg else ma_cross(s,short,long)
+        from .daily_strategy import targets
+        kind,value=("conditions",cfg["conditions"]) if "conditions" in cfg else ("dsl",cfg["expression"]) if "expression" in cfg else ("ma",(short,long))
+        signal=targets(s,kind,value)
         result=run(raw,s,signal,actions=[CorporateAction.from_payload(e) for e in cfg.get("actions",[])],**opts)
-        if "conditions" in cfg:
+        if kind=="conditions":
             from .daily_signals import UPSTREAM
-            result["signal_definition"]={"algorithm":UPSTREAM,"conditions":cfg["conditions"]}
+            result["signal_definition"]={"algorithm":UPSTREAM,"conditions":value}
+        elif kind=="dsl":
+            result["signal_definition"]={"algorithm":"causal-factor-expression","expression":value,"target_rule":"positive"}
         return result
     def walkforward(self,ticker,as_of=None,train=120,test=30,configuration=None):
         from .settlement import CorporateAction
