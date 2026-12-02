@@ -1,0 +1,20 @@
+# tick-stock-panel 完整引入与融合审计
+
+固定上游 shy3130/tick-stock-panel@1944d3314cdcee5d77edfc95305de4b058c65a9b，Git tree a8deda04128705e680868834a56f9416a69de022（1913 个文件条目）。目标目录 upstream/tick-stock-panel。保持原版权及全部文件；一次性 CI 仅拉取、校验和提交源码，不执行上游程序。完整导入以目标 Git tree 相等为准。
+
+## 代码级冲突
+- backend/app/main.py 的 _application_lifespan 启动 daily_pipeline、pull_scheduler、depth_service、minute_refresh 等；222 默认用户主动触发。引入源码不等于启动工作台，融合前须显式控制这些自动行为。
+- backend/app/repository.py 的 DataStore/KlineRepository 和 backend/app/parquet.py 的日线 schema 使用 symbol/date/volume/amount/quote_ts；222 alphastock/domain.py 的 Series/Bar 还要求 as_of、basis、来源、版本及独立历史交易证据。不得直接共用可写库。
+- backend/app/backtest/engine.py 的 BacktestEngine 委托 tivelo_backtest.legacy.simulator；222 alphastock/backtest.py 的 run 以 Decimal、历史原价、SettlementBook、DividendTaxBook、交易规则执行。须在同一输入下逐笔核验后确定唯一主引擎，不能直接替换。
+- TSP mcp-server/pyproject.toml 依赖 mcp>=2.0；222 pyproject.toml 固定 mcp==1.30.0。当前不能放进同一 Python 环境。
+- 前端 TSP 的 frontend/src/main.tsx 依赖 React Router、持久查询缓存及扩展注册；222 的 alphastock/asgi.py 使用 /api/action 和 X-AlphaStock-Token，而 TSP /api/kline 等是独立路由及 Bearer 权限。统一界面需要显式 API 适配。
+- TSP 图表5.2.1/Vite5/Query5.104，222 图表5.0.8/Vite6/Query5.66。初始保留上游原依赖与锁文件。
+- TSP backend/pyproject.toml 的五个 Tivelo 库使用本地 uv editable 源；其 LICENSE 与 LICENSE-MIT、NOTICE 按各文件范围保留。PolyForm 非商业代码、Pro 授权功能、数据供应商条款分别处理。
+
+## 融合顺序及验收
+1. 原样 Git tree 导入并验证；不覆盖 222 原路径，不启用上游运行服务。
+2. 统一行情与快照桥接：来源、单位、复权锚点、截至日期、历史规则证据；只读验证、单写入者。
+3. 统一指标、策略 DSL、因子、信号、逐笔回测和仓位；用真实固定样本比较并收敛重复实现。
+4. 以 TSP 专业工作台为候选界面底座，接入 222 波浪、股性、共振、基本面、模型与证据；统一权限和任务接口。
+5. Desktop 与 Agent 使用同一契约；解决 MCP 版本冲突、可选调度及模型隔离；独立安装、端到端与原阶段回归验收。
+未通过验证前不改 P0—P10 门禁、不发布、不启用自动调度或实盘。原样引入不等于完成产品融合。

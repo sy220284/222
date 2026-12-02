@@ -1,0 +1,35 @@
+name: TSP 固定源码完整导入（一次性）
+on:
+  push:
+    branches: [integration/alphastock-core]
+    paths: ['.github/workflows/tsp-import-once.yml']
+permissions:
+  contents: write
+jobs:
+  import:
+    if: github.repository == 'sy220284/222'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+      - name: 拉取并逐对象验证完整源码
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test ! -e upstream/tick-stock-panel
+          git -c http.https://github.com/.extraheader= fetch --no-tags --depth=1 https://github.com/shy3130/tick-stock-panel.git 1944d3314cdcee5d77edfc95305de4b058c65a9b
+          test "$(git rev-parse FETCH_HEAD)" = 1944d3314cdcee5d77edfc95305de4b058c65a9b
+          test "$(git rev-parse FETCH_HEAD^{tree})" = a8deda04128705e680868834a56f9416a69de022
+          git read-tree --prefix=upstream/tick-stock-panel/ FETCH_HEAD
+          test "$(git write-tree | xargs -I '{}' git rev-parse '{}:upstream/tick-stock-panel')" = a8deda04128705e680868834a56f9416a69de022
+          test "$(git ls-files upstream/tick-stock-panel | wc -l)" = 1913
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m '完整引入 tick-stock-panel 固定源码树'
+          test "$(git rev-parse HEAD:upstream/tick-stock-panel)" = a8deda04128705e680868834a56f9416a69de022
+          git push origin HEAD:refs/heads/integration/alphastock-core
+          git ls-remote --exit-code origin refs/heads/integration/alphastock-core
