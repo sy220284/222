@@ -8,28 +8,34 @@ KRONOS_CODE="67b630e67f6a18c9e9be918d9b4337c960db1e9a"
 KRONOS_MODEL="901c26c1332695a2a8f243eb2f37243a37bea320"
 KRONOS_TOKENIZER="409aada617f834f98d2008332ca154d930c9f72f"
 
-def kronos(series,future_sessions,checkout,paths=10,device="cpu"):
-    import subprocess
-    root=Path(checkout).resolve()
-    revision=subprocess.check_output(["git","-C",str(root),"rev-parse","HEAD"],text=True).strip()
-    if revision!=KRONOS_CODE:
-        raise ValueError("Kronos源码版本与审计版本不一致")
-    if subprocess.check_output(["git","-C",str(root),"status","--porcelain","--untracked-files=no"],text=True).strip():
-        raise ValueError("Kronos源码存在未提交修改")
-    sys.path.insert(0,str(root))
-    try:
-        from model import Kronos,KronosTokenizer,KronosPredictor
-        import model as loaded
-        if not Path(loaded.__file__).resolve().is_relative_to(root):
-            raise ValueError("Kronos模块来源不一致")
-        tokenizer=KronosTokenizer.from_pretrained("NeoQuasar/Kronos-Tokenizer-base",revision=KRONOS_TOKENIZER)
-        model=Kronos.from_pretrained("NeoQuasar/Kronos-small",revision=KRONOS_MODEL)
-        tokenizer.eval();model.eval()
-        predictor=KronosPredictor(model,tokenizer,device=device,max_context=512)
+class KronosRuntime:
+    """Load the pinned predictor once per explicit research session."""
+    def __init__(self,checkout,device="cpu"):
+        import subprocess
+        root=Path(checkout).resolve()
+        revision=subprocess.check_output(["git","-C",str(root),"rev-parse","HEAD"],text=True).strip()
+        if revision!=KRONOS_CODE:raise ValueError("Kronos源码版本与审计版本不一致")
+        if subprocess.check_output(["git","-C",str(root),"status","--porcelain","--untracked-files=all"],text=True).strip():
+            raise ValueError("Kronos源码存在未审查修改")
+        sys.path.insert(0,str(root))
+        try:
+            import model as loaded
+            if not Path(loaded.__file__).resolve().is_relative_to(root):
+                raise ValueError("Kronos模块来源不一致")
+            tokenizer=loaded.KronosTokenizer.from_pretrained("NeoQuasar/Kronos-Tokenizer-base",revision=KRONOS_TOKENIZER)
+            model=loaded.Kronos.from_pretrained("NeoQuasar/Kronos-small",revision=KRONOS_MODEL)
+            tokenizer.eval();model.eval()
+            self.predictor=loaded.KronosPredictor(model,tokenizer,device=device,max_context=512)
+        finally:sys.path.remove(str(root))
+        self.device=device
+        self.revisions={"code":revision,"model":KRONOS_MODEL,"tokenizer":KRONOS_TOKENIZER}
+    def predict(self,series,future_sessions,paths=10):
         import torch
-        with torch.inference_mode(): result=kronos_paths(series,future_sessions,predictor,paths)
-        return {**result,"revisions":{"code":revision,"model":KRONOS_MODEL,"tokenizer":KRONOS_TOKENIZER}}
-    finally: sys.path.remove(str(root))
+        with torch.inference_mode():result=kronos_paths(series,future_sessions,self.predictor,paths)
+        return {**result,"revisions":self.revisions}
+
+def kronos(series,future_sessions,checkout,paths=10,device="cpu"):
+    return KronosRuntime(checkout,device).predict(series,future_sessions,paths)
 
 def fingpt_local(texts,model_dir,tokenizer_dir=None,max_tokens=128):
     """For licensed, locally merged Chinese FinGPT or other reviewed causal-LM weights.
