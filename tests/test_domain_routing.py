@@ -8,7 +8,7 @@ class DomainRoutingTests(unittest.TestCase):
     def test_public_contract_has_exactly_one_domain(self):
         with tempfile.TemporaryDirectory() as tmp:
             w=Workspace(tmp)
-            immediate={"catalog","task-submit","task-list","task-events","task-status","task-cancel","task-resume","history","run-detail","storage-status","storage-migrate","daily-window","model-status"}
+            immediate={"catalog","task-submit","task-list","task-events","task-status","task-cancel","task-resume","history","run-detail","evidence-window","storage-status","storage-migrate","daily-window","model-status"}
             actual={t["name"] for t in tools_for(w,desktop=True)}
             layers=[immediate,series_store.LOCAL_ACTIONS,*[d.ACTIONS for d in domain_router.DOMAINS]]
             self.assertEqual(actual,set().union(*layers))

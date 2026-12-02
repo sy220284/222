@@ -3,7 +3,7 @@ import hashlib,json,sqlite3
 from datetime import datetime,timezone
 from dataclasses import asdict
 from .provenance import CONTRACT_VERSION,loads
-from . import columnar_lake
+from . import columnar_lake,record_lake
 
 def canonical(value):
     return json.dumps(value,sort_keys=True,separators=(",",":"),ensure_ascii=False,allow_nan=False)
@@ -32,7 +32,11 @@ def store(db,kind,value):
             raise ValueError("证据哈希与存储内容冲突")
         return digest
     root=columnar_lake.root_for(db)
-    stored=canonical(columnar_lake.publish(root,digest,value,canonical)) if kind=="series" and root is not None else body
+    if kind=="series" and root is not None:
+        stored=canonical(columnar_lake.publish(root,digest,value,canonical))
+    elif root is not None and record_lake.eligible(kind,value):
+        stored=canonical(record_lake.publish(record_lake.root_for(db,kind),digest,kind,value,canonical))
+    else:stored=body
     with db:
         inserted=db.execute("INSERT INTO evidence VALUES(?,?,?,?) ON CONFLICT(digest) DO NOTHING",(digest,kind,datetime.now(timezone.utc).isoformat(),stored))
     if not inserted.rowcount and canonical(load(db,digest))!=body:
@@ -43,8 +47,13 @@ def load(db,digest):
     row=db.execute("SELECT kind,body FROM evidence WHERE digest=?",(digest,)).fetchone()
     if row is None:
         raise KeyError("证据不存在")
+    stored=loads(row[1])
+    if stored.get("storage")==record_lake.STORAGE and row[0] in record_lake.SECTIONS:
+        if stored["kind"]!=row[0]:raise ValueError("证据类型冲突")
+        result=record_lake.read(record_lake.root_for(db,row[0]),digest,stored,loads)
+        if hashlib.sha256(canonical(result).encode()).hexdigest()!=digest:raise ValueError("证据完整性校验失败")
+        return result
     if row[0]=="series":
-        stored=loads(row[1])
         if stored.get("storage")=="parquet-v1":
             root=columnar_lake.root_for(db)
             if root is None:

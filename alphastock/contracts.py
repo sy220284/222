@@ -25,6 +25,7 @@ TOOLS=[
 ]
 
 WORKSPACE_TOOLS=[
+ {"name":"evidence-window","description":"按冻结摘要、分区及日期或证券分页读取结构化证据，观察日期不等于披露时点","inputSchema":_schema({"digest":S,"section":S,"offset":I,"limit":I,"symbol":S,"start":S,"end":S},["digest","section"])},
  {"name":"storage-status","description":"查看已归档行情列式存储与索引覆盖","inputSchema":_schema({})},
  {"name":"daily-window","description":"按证券、日期区间及可选冻结摘要读取列式行情，返回实际来源与覆盖","inputSchema":_schema({"ticker":S,"basis":S,"start":S,"as_of":S,"snapshot_digest":S},["ticker","start","as_of"])},
  {"name":"task-submit","description":"显式启动有时间预算的本地研究任务","inputSchema":_schema({"action":S,"arguments":O,"timeout_seconds":I},["action","arguments"])},

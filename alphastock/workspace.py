@@ -78,6 +78,9 @@ class Workspace:
         if name=="run-detail":
             with closing(evidence.connect(self.path)) as db:return journal.detail(db,args["id"])
         if name=="catalog":return self.catalog()
+        if name=="evidence-window":
+            from .record_lake import query
+            with closing(evidence.connect(self.path)) as db:return query(db,**args)
         if name=="storage-status":
             from .storage_migration import status
             return status(self.path)
