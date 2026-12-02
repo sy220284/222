@@ -134,3 +134,41 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(run({**payload, "bars": bars[:2]})["fills"], [])
         with self.assertRaisesRegex(ValueError, "缺少开盘或连续分钟"):
             run({**payload, "bars": bars[1:]})
+
+    @unittest.skipUnless(importlib.util.find_spec("polars"), "intraday extra unavailable")
+    def test_conditions_rank_at_signal_time_and_share_cash(self):
+        low, high = "000001.SZ", "600519.SH"
+        start = datetime.fromisoformat("2024-03-28T09:30:00+08:00")
+        bars = []
+        for ticker, prices in ((low, (10, 11, 11)), (high, (10, 12, 12))):
+            for i, price in enumerate(prices):
+                bars.append({"ticker": ticker, "start": (start + timedelta(minutes=i)).isoformat(),
+                             "end": (start + timedelta(minutes=i+1)).isoformat(), "open": price, "high": price,
+                             "low": price, "close": price, "volume": 10000, "amount": 10000 * price,
+                             "suspended": False, "limit_up": 15, "limit_down": 5, "source": "fixture"})
+        strategy = {"quantity": 100, "buy_conditions": [
+            {"left": "price", "op": "cross_up", "right": "field:vwap"},
+            {"left": "pct_from_open", "op": ">", "right": 0.05}],
+            "buy_rank": {"field": "pct_from_open", "direction": "desc", "limit": 1}}
+        params = {"capital": 1210, "participation": .1, "slippage": 0}
+        payload = {"bars": bars, "strategy": strategy, "parameters": params}
+        result = mcp_call(self.w, "minute-strategy", payload)
+        self.assertEqual(result["evidence_digest"], self.w.dispatch("minute-strategy", payload)["evidence_digest"])
+        self.assertEqual({r["symbol"]: r["status"] for r in result["screening"]},
+                         {low: "rank_limit", high: "selected"})
+        self.assertEqual([r["symbol"] for r in result["fills"]], [high])
+        self.assertEqual(result["fills"][0]["fee"], 5.01)
+        self.assertEqual(result["signals"][0]["known_at"], "2024-03-28T09:32:00+08:00")
+        self.assertEqual(result["fills"][0]["time"], "2024-03-28T09:33:00+08:00")
+        prefix = [b for b in bars if b["end"] <= result["signals"][0]["known_at"]]
+        self.assertEqual(run({**payload, "bars": prefix})["screening"], result["screening"])
+        self.assertEqual(run({**payload, "bars": prefix})["fills"], [])
+
+        second = {**strategy, "buy_rank": {**strategy["buy_rank"], "limit": 2}}
+        exhausted = run({**payload, "strategy": second})
+        self.assertEqual([r["symbol"] for r in exhausted["signals"]], [high, low])
+        self.assertEqual([r["symbol"] for r in exhausted["fills"]], [high])
+        self.assertIn("INSUFFICIENT_CASH_OR_SELLABLE", [r["reason"] for r in exhausted["orders"]])
+        with self.assertRaisesRegex(ValueError, "右值"):
+            run({**payload, "strategy": {**strategy, "buy_conditions": [
+                {"left": "price", "op": ">", "right": "field:future"}]}})

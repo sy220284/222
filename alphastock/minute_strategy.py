@@ -11,9 +11,13 @@ DOWN = "signal_intraday_avg_cross_down"
 
 def run(payload):
     strategy = payload["strategy"]
-    if (not isinstance(strategy, dict)
-            or set(strategy) - {"quantity", "buy_signal", "sell_signal"}):
-        raise ValueError("分钟策略只接受 quantity、buy_signal 和 sell_signal")
+    if not isinstance(strategy, dict):
+        raise ValueError("分钟策略须为对象")
+    configured = bool(strategy.keys() & {"buy_conditions", "sell_conditions", "buy_rank"})
+    allowed = {"quantity", "buy_conditions", "sell_conditions", "buy_rank"} if configured else {
+        "quantity", "buy_signal", "sell_signal"}
+    if strategy.keys() - allowed:
+        raise ValueError("分钟策略字段无效，预设信号和条件模式须分别使用")
     quantity = strategy.get("quantity")
     if type(quantity) is not int or quantity < 1:
         raise ValueError("分钟策略必须指定正整数委托股数")
@@ -21,7 +25,7 @@ def run(payload):
     sell_signal = strategy.get("sell_signal")
     if buy_signal not in (None, UP, DOWN) or sell_signal not in (None, UP, DOWN):
         raise ValueError("分钟策略仅支持上穿或下穿分时均价")
-    if buy_signal == sell_signal:
+    if not configured and buy_signal == sell_signal:
         raise ValueError("买卖信号必须不同，至少启用一侧")
 
     bars, actions, parameters = execution_inputs(payload)
@@ -40,19 +44,25 @@ def run(payload):
             if start != previous_end and (previous_end, start) != (time(11, 30), time(13)):
                 raise ValueError(f"{ticker} {day} 缺少开盘或连续分钟，不能计算日内累计均价")
             previous_end = clock(bar.end).time()
-    hits, orders = _orders(bars, buy_signal, sell_signal, quantity)
+    if configured:
+        hits, orders, screening = _configured_orders(bars, strategy, quantity)
+        settings = dict(strategy)
+    else:
+        hits, orders = _orders(bars, buy_signal, sell_signal, quantity)
+        settings = {"buy_signal": buy_signal, "sell_signal": sell_signal, "quantity": quantity}
     result = replay(bars, orders, actions=actions, **parameters)
     return {
         **result,
-        "strategy": {"buy_signal": buy_signal, "sell_signal": sell_signal, "quantity": quantity,
+        "strategy": {**settings,
                      "upstream": "shy3130/tick-stock-panel@" + REVISION,
                      "execution": "每股每交易日每方向取首次命中，信号完成后才提交委托"},
         "signals": hits,
         "input_rows": len(bars),
+        **({"screening": screening} if configured else {}),
     }
 
 
-def _orders(bars, buy_signal, sell_signal, quantity):
+def _features(bars):
     try:
         import polars as pl
     except ModuleNotFoundError as exc:
@@ -68,18 +78,89 @@ def _orders(bars, buy_signal, sell_signal, quantity):
          "volume": b.volume / 100, "amount": b.amount}
         for b in bars
     ])
-    features = build_feature_frame(frame).select("symbol", "datetime", "price", "vwap")
+    features = build_feature_frame(frame)
     if features.height != len(bars):
         raise ValueError("分时特征和原始分钟数量不一致")
+    return features.iter_rows(named=True)
 
+
+def _aligned(bars, rows):
+    for bar, row in zip(bars, rows, strict=True):
+        if row["symbol"] != bar.ticker or row["datetime"] != clock(bar.end).replace(tzinfo=None):
+            raise ValueError("分时特征与原始分钟无法对齐")
+        yield bar, row
+
+
+def _configured_orders(bars, strategy, quantity):
+    rows = _features(bars)
+    from .intraday_rules import conditions, matches, ranking
+
+    rules = {side: conditions(strategy.get(f"{side}_conditions", [])) for side in ("buy", "sell")}
+    rank = ranking(strategy.get("buy_rank"))
+    if not any(rules.values()) or (rank and not rules["buy"]):
+        raise ValueError("至少配置一侧条件，买入排名需要买入条件")
+
+    candidates = []
+    previous_bar, previous_row = None, None
+    matched = {}
+    for bar, row in _aligned(bars, rows):
+        if bar.suspended or not bar.volume:
+            previous_bar, previous_row = None, None
+            continue
+        adjacent = (previous_bar is not None and previous_bar.ticker == bar.ticker
+                    and clock(previous_bar.end) == clock(bar.start))
+        for side, rule in rules.items():
+            active = matches(rule, previous_row if adjacent else None, row)
+            if adjacent and active and not matched[side]:
+                candidates.append((clock(bar.end), side, bar, row))
+            matched[side] = active
+        previous_bar, previous_row = bar, row
+
+    emitted = set()
+    hits, orders, screening = [], [], []
+    candidates.sort(key=lambda c: (c[0], c[1], c[2].ticker))
+    for (end, side), group in groupby(candidates, key=lambda c: (c[0], c[1])):
+        batch = list(group)
+        eligible = [c for c in batch if (c[2].ticker, end.date(), side) not in emitted]
+        selection_rule = rank if side == "buy" else None
+        if selection_rule:
+            field, direction, limit = selection_rule
+            direction_sign = 1 if direction == "asc" else -1
+            eligible = sorted((c for c in eligible if c[3][field] is not None),
+                              key=lambda c: (direction_sign * c[3][field], c[2].ticker))[:limit]
+        selected = {c[2].ticker for c in eligible}
+        for _, _, bar, row in batch:
+            rank_value = row[selection_rule[0]] if selection_rule else None
+            if bar.ticker in selected:
+                status = "selected"
+            elif (bar.ticker, end.date(), side) in emitted:
+                status = "already_submitted"
+            elif rank_value is None:
+                status = "missing_rank_feature"
+            else:
+                status = "rank_limit"
+            screening.append({"symbol": bar.ticker, "known_at": end.isoformat(), "side": side,
+                              "status": status, "rank_value": rank_value})
+        for priority, (_, _, bar, row) in enumerate(eligible):
+            emitted.add((bar.ticker, end.date(), side))
+            ident = f"{bar.ticker}:{end.date()}:{side}"
+            orders.append(Order(ident, bar.ticker, end, side, quantity,
+                                priority=priority if selection_rule else 0))
+            hits.append({"order_id": ident, "symbol": bar.ticker, "signal": f"{side}_conditions",
+                         "side": side, "known_at": end.isoformat(), "price": row["price"],
+                         "vwap": row["vwap"], "source": bar.source,
+                         "rank": priority + 1 if selection_rule else None,
+                         "rank_value": row[selection_rule[0]] if selection_rule else None})
+    return hits, orders, screening
+
+
+def _orders(bars, buy_signal, sell_signal, quantity):
     hits, orders = [], []
     previous = None
     emitted = set()
     sides = {signal: side for signal, side in ((buy_signal, "buy"), (sell_signal, "sell")) if signal}
-    for bar, row in zip(bars, features.iter_rows(named=True), strict=True):
+    for bar, row in _aligned(bars, _features(bars)):
         end = clock(bar.end)
-        if row["symbol"] != bar.ticker or row["datetime"] != end.replace(tzinfo=None):
-            raise ValueError("分时特征与原始分钟无法对齐")
         if bar.suspended or not bar.volume or row["vwap"] is None:
             previous = None
             continue

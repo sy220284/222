@@ -67,12 +67,14 @@ class Order:
     quantity:int
     limit:float|None=None
     cancel_at:datetime|None=None
+    priority:int=0
     def __post_init__(self):
         object.__setattr__(self,"ticker",symbol(self.ticker));clock(self.submitted)
         if not self.ident or self.side not in ("buy","sell") or type(self.quantity) is not int or self.quantity<=0:
             raise ValueError("订单无效")
         if self.limit is not None and (not isfinite(self.limit) or self.limit<=0): raise ValueError("委托限价无效")
         if self.cancel_at is not None and clock(self.cancel_at)<clock(self.submitted): raise ValueError("撤单早于提交")
+        if type(self.priority) is not int or self.priority<0:raise ValueError("委托优先级无效")
 
 def _affordable_fill(requested,cash,price,fee):
     """Execution shares are not submission lots: an accepted order can fill in pieces."""
@@ -110,7 +112,7 @@ def replay(bars,orders,capital=100000,participation=.05,commission=.0003,slippag
         for e in items:
             if not isinstance(e,CorporateAction) or e.day not in observed_days or (t,e.day) in events:raise ValueError("公司行动日期无效或重复")
             tax.validate_event(t,e);events[t,e.day]=e
-    orders=sorted(orders,key=lambda o:(clock(o.submitted),o.ident))
+    orders=sorted(orders,key=lambda o:(clock(o.submitted),o.priority,o.ident))
     cash=money(capital);positions={};locked={};marks={};mark_times={};day=None
     remaining={o.ident:o.quantity for o in orders};gross_by_order={o.ident:Decimal(0) for o in orders}
     status={o.ident:"pending" for o in orders};reasons={};accepted=set();fills=[];nav=[]
