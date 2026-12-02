@@ -3,7 +3,7 @@ from collections import defaultdict
 from datetime import date
 from math import isfinite
 from decimal import Decimal
-from .settlement import CorporateAction
+from .settlement import CorporateAction,validate_record_days
 from .p5_validation import frozen_inputs,cost_benchmark,digest
 from .evidence import series_payload
 from .model_registry import admission
@@ -28,6 +28,9 @@ def corporate_events(payload,ticker,start,end,provider="CNEquity"):
     events=[]
     for day,rows in sorted(by.items()):
         cash=0;extra=Decimal(0);payment=None;listing=None;sources=[]
+        record_days={date.fromisoformat(r["record_date"]) for r in rows if r.get("record_date") is not None}
+        if len(record_days)>1:raise ValueError("同日公司行动股权登记日冲突："+ticker+" "+str(day))
+        record_day=next(iter(record_days),None)
         for r in rows:
             kind=r["action_type"];sources.append(r["source"])
             if kind=="cash_dividend":
@@ -42,12 +45,13 @@ def corporate_events(payload,ticker,start,end,provider="CNEquity"):
                 if listing is not None and listing!=d:raise ValueError("同日送转分批上市需进一步结算证据")
                 listing=d;sources.append(listing_source)
             else:raise ValueError("未支持的公司行动："+ticker+" "+str(day)+" "+str(kind))
-        events.append(CorporateAction(day,cash,float(1+extra),provider+":"+",".join(sorted(set(sources))),payment,listing))
+        events.append(CorporateAction(day,cash,float(1+extra),provider+":"+",".join(sorted(set(sources))),payment,listing,record_day))
     return events
 
 def check_action_coverage(raw,adjusted,events):
     """Audit all securities, not only those that the strategy happened to own."""
     if [b.day for b in raw.bars]!=[b.day for b in adjusted.bars]:raise ValueError("原始与复权行情日期不一致")
+    validate_record_days(events,[b.day for b in raw.bars])
     by={e.day:e for e in events}
     for i in range(1,len(raw.bars)):
         prev,b=raw.bars[i-1:i+1];p,a=adjusted.bars[i-1:i+1]

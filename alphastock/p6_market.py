@@ -2,7 +2,7 @@
 from dataclasses import replace
 from datetime import date,datetime,timedelta
 from decimal import Decimal
-from .rules import derive_band
+from .rules import derive_band,money
 from .data import _baostock_bar
 from .domain import Series,symbol
 from .minute import Minute,CN
@@ -63,6 +63,21 @@ def _minute_inputs(ticker,rows,daily,days):
         if [b.end for b in by[d]]!=expected:raise ValueError("分钟交易窗口不完整或乱序："+str(d))
     return daily_map,by
 
+def _session_comparison(bars,daily):
+    """Identical daily reconciliation for diagnostics and execution acceptance."""
+    traded=[b for b in bars if b.volume>0]
+    shares=sum(b.volume for b in bars)
+    amount=sum((Decimal(str(b.amount)) for b in bars),Decimal(0))
+    prices=[money(traded[0].open),max(money(b.high) for b in traded),
+            min(money(b.low) for b in traded),money(traded[-1].close)] if traded else []
+    expected=[money(getattr(daily,k)) for k in ("open","high","low","close")]
+    relative=float(abs(amount-Decimal(str(daily.amount)))/Decimal(str(daily.amount))) if daily.amount is not None and daily.amount>0 else None
+    return {"minute_volume":shares,"daily_volume":daily.volume,"minute_amount":float(amount),
+            "daily_amount":daily.amount,"minute_ohlc":list(map(float,prices)),
+            "daily_ohlc":list(map(float,expected)),"share_match":abs(shares-daily.volume)<=1,
+            "price_match":prices==expected,"amount_relative_diff":relative,
+            "amount_match":relative is not None and relative<=.0001}
+
 def minute_coverage_audit(ticker,rows,daily,days,packages):
     """Compare independent sources without silently changing trading volume."""
     daily_map,by=_minute_inputs(ticker,rows,daily,days)
@@ -75,20 +90,24 @@ def minute_coverage_audit(ticker,rows,daily,days,packages):
         if len(matches)!=1 or matches[0]["status"]!="priced" or matches[0]["day"]!=str(d):
             raise ValueError("独立盘后包缺唯一有价证券："+str(d))
         q=matches[0];b=daily_map[d];bars=by[d]
-        mv=sum(m.volume for m in bars);ma=sum(m.amount for m in bars)
+        comparison=_session_comparison(bars,b)
+        mv=comparison["minute_volume"];ma=comparison["minute_amount"]
         if q["volume_shares"]<=0 or q["amount_cny"]<=0 or b.volume<=0 or b.amount is None or b.amount<=0:
             raise ValueError("日线成交量额缺失")
         tv=q["volume_shares"]
-        results.append({"day":str(d),"minute_buckets":len(bars),"minute_volume":mv,"daily_volume":b.volume,"tdx_volume":tv,
-                        "minute_amount":ma,"daily_amount":b.amount,"tdx_amount":q["amount_cny"],
+        tdx_amount_rel=abs(Decimal(str(ma))-Decimal(str(q["amount_cny"])))/Decimal(str(q["amount_cny"]))
+        tdx_prices=[money(q[k]) for k in ("open","high","low","close")]
+        results.append({"day":str(d),"minute_buckets":len(bars),**comparison,"tdx_volume":tv,
+                        "tdx_amount":q["amount_cny"],"minute_tdx_price_match":list(map(float,tdx_prices))==comparison["minute_ohlc"],
+                        "minute_tdx_amount_match":tdx_amount_rel<=Decimal(".0001"),
                         "minute_minus_daily_shares":mv-b.volume,"minute_minus_tdx_shares":mv-tv,
                         "tdx_minus_daily_shares":tv-b.volume,"minute_daily_match":abs(mv-b.volume)<=1,
                         "minute_tdx_match":abs(mv-tv)<=1,"daily_tdx_match":abs(b.volume-tv)<=1,
-                        "minute_ohlc":[bars[0].open,max(m.high for m in bars),min(m.low for m in bars),bars[-1].close],
-                        "daily_ohlc":[b.open,b.high,b.low,b.close],"tdx_ohlc":[q[k] for k in ("open","high","low","close")],
+                        "tdx_ohlc":[q[k] for k in ("open","high","low","close")],
                         "package_digest":digest(package)})
-    return {"ticker":ticker,"days":results,"strict_full_day_pass":all(r["minute_daily_match"] for r in results),
+    return {"ticker":ticker,"days":results,"strict_full_day_pass":all(r["share_match"] and r["price_match"] and r["amount_match"] for r in results),
             "cross_source_volume_match":all(r["minute_tdx_match"] and r["daily_tdx_match"] for r in results),
+            "cross_source_full_day_match":all(r["share_match"] and r["price_match"] and r["amount_match"] and r["minute_tdx_match"] and r["daily_tdx_match"] and r["minute_tdx_price_match"] and r["minute_tdx_amount_match"] for r in results),
             "minute_provider_digest":digest(rows),"production_allowed":False,
             "note":"独立数据诊断；不调整或缩放分钟量额，不代替严格分钟验收"}
 
@@ -97,12 +116,8 @@ def minutes(ticker,rows,daily,days):
     result=[]
     for d in days:
         bars=by[d]
-        observed=sum(b.volume for b in bars);expected_volume=daily_map[d].volume
-        observed_amount=sum(b.amount for b in bars);expected_amount=daily_map[d].amount
-        if abs(observed-expected_volume)>1:
-            raise ValueError("分钟与日线成交股数不一致："+str(d)+
-                " minute_volume="+str(observed)+" daily_volume="+str(expected_volume)+
-                " minute_amount="+str(observed_amount)+" daily_amount="+str(expected_amount)+
-                " first_bucket_volume="+str(bars[0].volume)+" last_bucket_volume="+str(bars[-1].volume))
+        audit=_session_comparison(bars,daily_map[d])
+        if not (audit["share_match"] and audit["price_match"] and audit["amount_match"]):
+            raise ValueError("分钟与日线股数/成交额/OHLC对账失败："+str(d)+" "+str(audit))
         result.extend(bars)
     return result

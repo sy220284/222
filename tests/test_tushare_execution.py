@@ -32,6 +32,7 @@ class TestTushareExecution(unittest.TestCase):
         p={"dataset":"corporate_actions","start":str(D1),"as_of":str(D4),"rows":rows}
         ev=corporate_events(p,T,D1,D4,"BaoStock+Tushare")
         self.assertEqual(ev[0].payment_day,D4)
+        self.assertEqual(ev[0].record_day,D2)
         self.assertEqual(ev[0].cash_per_share,1)
         raw,adj,limits=series()
         check_action_coverage(raw,adj,ev)
@@ -44,3 +45,15 @@ class TestTushareExecution(unittest.TestCase):
         rows=dividend_rows([r],T,D1,D4,(D1,D2,D3,D4))
         self.assertEqual(rows[0]["share_listing_date"],str(D4))
         with self.assertRaises(ValueError):dividend_rows([{**r,"div_listdate":None}],T,D1,D4,(D1,D2,D3,D4))
+
+    def test_record_date_preserved_and_conflicting_dates_rejected(self):
+        rows=dividend_rows([action()],T,D1,D4,(D1,D2,D3,D4))
+        p={"dataset":"corporate_actions","start":str(D1),"as_of":str(D4),"rows":rows}
+        raw,adj,_=series()
+        incorrect={**rows[0],"record_date":str(D1)}
+        with self.assertRaises(ValueError):
+            check_action_coverage(raw,adj,corporate_events({**p,"rows":[incorrect]},T,D1,D4))
+        bonus={**rows[0],"action_type":"bonus","bonus_ratio":.1,"share_listing_date":str(D4),
+               "share_listing_source":"fixture","record_date":str(D1)}
+        with self.assertRaises(ValueError):
+            corporate_events({**p,"rows":[*rows,bonus]},T,D1,D4)
