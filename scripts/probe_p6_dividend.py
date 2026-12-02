@@ -11,6 +11,7 @@ from alphastock.backtest import run
 from alphastock.portfolio_execution import rebalance
 from alphastock.p5_validation import digest
 from alphastock.rules import money
+from alphastock.settlement import CorporateAction
 
 T="000001.SZ";START=date(2025,6,3);END=date(2025,6,20)
 EX=date(2025,6,12);RECORD=date(2025,6,11);CASH=.362
@@ -23,7 +24,8 @@ def main():
     with HistoricalBatch(args.checkpoint,MANIFEST,log=lambda x:print(x,flush=True)) as batch:
         cal=batch.calendar(START,END);days=[date.fromisoformat(x) for x in cal["sessions"]]
         adj=batch.series(T,"hfq",START,END);life=batch.lifecycle(T)
-        actions,evidence=fetch_dividends(T,days,batch.session)
+        terms=CorporateAction(EX,CASH,1,MANIFEST["issuer"],EX,None,RECORD)
+        actions,evidence=fetch_dividends(T,days,batch.session,issuer_terms=(terms,))
         print(json.dumps({"events":[{"day":str(a.day),"record_day":str(a.record_day),"payment_day":str(a.payment_day),
             "cash":a.cash_per_share,"share_multiplier":a.share_multiplier} for a in actions],"provider_digest":evidence["provider_digest"]},ensure_ascii=False),flush=True)
         if len(actions)!=1:raise ValueError("固定分派样本缺唯一公司行动")
@@ -48,7 +50,7 @@ def main():
     report={"manifest":MANIFEST,"days":len(days),"shares":q,"cash_dividend":float(gross),"dividend_tax":float(tax),
             "ending_cash":s["cash"],"net_return":s["net_return"],"events":s["corporate_actions"],
             "tax_records":s["dividend_tax_records"],"orders":s["orders"],"provider_digest":evidence["provider_digest"],"raw_receipt":receipt,
-            "calendar_digest":digest(cal),"production_allowed":False}
+            "calendar_digest":digest(cal),"dividend_evidence":evidence,"production_allowed":False}
     (Path(args.checkpoint)/"report.json").write_text(json.dumps(report,ensure_ascii=False,allow_nan=False),encoding="utf-8")
     print(json.dumps(report,ensure_ascii=False,allow_nan=False),flush=True)
 if __name__=="__main__":main()
