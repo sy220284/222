@@ -46,6 +46,16 @@ with tempfile.TemporaryDirectory() as tmp:
                 page.get_by_text("操作完成",exact=True).wait_for()
                 page.get_by_label("可缩放交互K线图").locator("canvas").first.wait_for(state="visible")
                 assert page.locator("script[src*=workbench]").count()==1
+                page.get_by_role("button",name="周线",exact=True).click()
+                page.get_by_text("最后一个聚合周期的指标为暂态，尚未参与波浪确认。",exact=True).wait_for()
+                page.get_by_role("button",name="月线",exact=True).click()
+                page.get_by_label("可缩放交互K线图").locator("canvas").first.wait_for(state="visible")
+                page.get_by_role("button",name="MA20",exact=True).click()
+                assert page.get_by_role("button",name="MA20",exact=True).get_attribute("aria-pressed")=="false"
+                page.get_by_role("button",name="日线",exact=True).click()
+                page.get_by_text("多周期趋势",exact=True).wait_for()
+                page.get_by_text("股性与历史风险",exact=True).wait_for()
+                page.get_by_text("市场及行业共振",exact=True).wait_for()
                 page.get_by_role("button",name="记录预测",exact=True).click()
                 page.get_by_role("button",name="执行研究").click()
                 page.get_by_text("操作完成",exact=True).wait_for()

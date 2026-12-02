@@ -22,7 +22,10 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npm run build
-          diff -qr dist ../alphastock/static/react
+          if ! diff -qr dist ../alphastock/static/react; then
+            python ../scripts/emit_frontend_assets.py
+            exit 1
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: desktop-frontend

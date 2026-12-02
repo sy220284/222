@@ -33,7 +33,16 @@ class Workbench:
         from .analysis import rsi,ema
         prices=[v.close for v in s.bars];days=[v.day for v in s.bars]
         out["divergences"]={"rsi":divergence(prices,rsi(prices),days),"macd_dif":divergence(prices,[u-v if u is not None and v is not None else None for u,v in zip(ema(prices,12),ema(prices,26))],days)}
-        out["chart"]=[{"day":v.day.isoformat(),"open":v.open,"high":v.high,"low":v.low,"close":v.close,"volume":v.volume} for v in s.bars]
+        from .multiscale import aggregate
+        from .analysis import sma
+        def chart(series):
+            closes=[v.close for v in series.bars]
+            lines={n:sma(closes,n) for n in (5,20,60)}
+            return [{"day":v.day.isoformat(),"open":v.open,"high":v.high,"low":v.low,
+                     "close":v.close,"volume":v.volume,**{f"ma{n}":line[i] for n,line in lines.items()}}
+                    for i,v in enumerate(series.bars)]
+        out["chart"]=chart(s)
+        out["period_charts"]={period:chart(aggregate(s,period)) for period in ("week","month")}
         return out
     def technical(self,ticker,as_of=None):
         from .technical import technical_snapshot

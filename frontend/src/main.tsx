@@ -4,6 +4,7 @@ import {QueryClient,QueryClientProvider,useQuery,useMutation,useQueryClient} fro
 import {session,call,useView,object,array,download,type Json,type Obj,type Action,type CatalogRow,type Schema} from "./api";
 import {groups,names,controls,type Field} from "./metadata";
 import {PriceChart,ResultChart} from "./charts";
+import {StockResearch} from "./research";
 import "./style.css";
 const queryClient=new QueryClient({defaultOptions:{queries:{retry:false,refetchOnWindowFocus:false,staleTime:30000}}});
 const common=new Set(["ticker","basis","as_of","benchmark"]);
@@ -36,14 +37,15 @@ function TaskPanel({task,token}:{task:Obj;token:string}){
 }
 function Result({action,value,token}:{action:string;value:Json;token:string}){
  const x=object(value),rows=Array.isArray(value)?array(value):[],metrics=action==="analyze"?Object.entries(object(x.indicators)).filter(([k])=>["close","ma5","ma20","ma60","rsi14","macd_hist","atr14","volume_ratio20"].includes(k)):Object.entries(x).filter(([,v])=>v===null||typeof v==="number"||typeof v==="boolean");
- const chartRows=action==="analyze"?array(x.chart):action==="daily-window"?array(x.rows):[];
+ const chartRows=action==="daily-window"?array(x.rows):[];
  return <>{x.run_id&&<div className="receipt">研究编号：{String(x.run_id)} · 已归档 {x.evidence_digest?String(x.evidence_digest).slice(0,12):""}</div>}{action.startsWith("task-")&&x.id?<TaskPanel key={String(x.id)} task={x} token={token}/>:<>
- {metrics.length>0&&<div className="metrics">{metrics.map(([k,v])=><div className="metric" key={k}><span>{k}</span><strong>{format(v)}</strong></div>)}</div>}
+ {action==="analyze"&&<StockResearch result={x}/>}
+ {action!=="analyze"&&metrics.length>0&&<div className="metrics">{metrics.map(([k,v])=><div className="metric" key={k}><span>{k}</span><strong>{format(v)}</strong></div>)}</div>}
  {chartRows.length>0&&<PriceChart rows={chartRows} swings={array(x.confirmed_swings)}/>}
  {array(x.equity).length>0&&<ResultChart rows={array(x.equity)} kind="equity" label="组合净值与资金曲线"/>}
  {array(x.picks).length>0&&<ResultChart rows={array(x.picks)} kind="ranking" label="选股评分"/>}
  {rows.length>0&&<RowTable rows={rows}/>}
- {Object.entries(x).filter(([k,v])=>k!=="chart"&&Array.isArray(v)&&array(v).length>0).map(([k,v])=><section className="result-section" key={k}><h3>{k}</h3><RowTable rows={array(v)}/></section>)}</>}
+ {Object.entries(x).filter(([k,v])=>k!=="chart"&&(action!=="analyze"||!["confirmed_swings","wave_candidates"].includes(k))&&Array.isArray(v)&&array(v).length>0).map(([k,v])=><section className="result-section" key={k}><h3>{k}</h3><RowTable rows={array(v)}/></section>)}</>}
  <Evidence value={value}/><button onClick={()=>download(action,value)}>导出完整 JSON</button></>;
 }
 function fieldsFor(action:Action):Field[]{
