@@ -85,15 +85,25 @@
       "mode": "vendored_source",
       "runtime": "bc2923981ea675d8310e59f2f0f07f1973fac7e9",
       "review_sha": "bc2923981ea675d8310e59f2f0f07f1973fac7e9",
-      "local": "alphastock/industry_chain.py; alphastock/events.py",
+      "local": "alphastock/industry_chain.py; alphastock/events.py; alphastock/financial_analysis.py; alphastock/industry_events.py",
       "vendored_files": [
-        "alphastock/industry_chain.py"
+        "alphastock/industry_chain.py",
+        "alphastock/vendor/vibe_calc/__init__.py",
+        "alphastock/vendor/vibe_calc/formulas.py",
+        "alphastock/vendor/vibe_calc/series.py",
+        "alphastock/vendor/vibe_calc/earnings.py",
+        "alphastock/vendor/vibe_calc/indicators.py",
+        "alphastock/vendor/vibe_calc/contracts.py",
+        "alphastock/vendor/vibe_calc/display.py",
+        "alphastock/vendor/vibe_financial.py",
+        "alphastock/vendor/vibe_chokepoint.py"
       ],
       "redistribution": "blocked_pending_review",
-      "note": "产业标签与证据规则移植；主营构成、供销关系与已知时点独立标识",
+      "note": "产业标签与证据规则移植；主营构成、供销关系与已知时点独立标识；原生calc库（公式、序列、财报反应、技术/筹码、契约、展示）及财务摘要、卡口分类规则；仅适配包导入和统一证据。",
       "vendored_data": [
         "alphastock/vendor/seeds/industry_tags.json",
-        "docs/vendor-industry-chain.md"
+        "docs/vendor-industry-chain.md",
+        "alphastock/vendor/seeds/chokepoint_keywords.json"
       ],
       "license_file": "alphastock/vendor/LICENSE.Vibe-Research"
     },

@@ -19,6 +19,9 @@ TOOLS=[
 ]
 
 WORKSPACE_TOOLS=[
+ {"name":"valuation-calc","description":"Vibe-Research原生估值与财务公式（function与arguments）；包括PE、PEG、TTM、财报反应、技术指标、筹码","inputSchema":_schema({"function":S,"arguments":{"type":"object"}},["function","arguments"])},
+ {"name":"financial-analysis","description":"真实累计财务、单季、TTM、同比和环比，独立核对披露日期","inputSchema":_schema({"ticker":S,"as_of":S,"years":I},["ticker","as_of"])},
+ {"name":"industry-events","description":"上游产业卡口事件识别，保留公告、新闻来源与原始证据","inputSchema":_schema({"ticker":S,"start":S,"as_of":S},["ticker","start","as_of"])},
  {"name":"corporate-events","description":"上游公司事件与资金专项：earnings-forecast/institution-survey/holder-trades/buyback/pledge/lockup/margin/block-trade/holder-count/dividend","inputSchema":_schema({"ticker":S,"start":S,"as_of":S,"kind":S},["ticker","start","as_of","kind"])},
  {"name":"macro-data","description":"上游宏观数据：pmi/social-financing/yield-curve/repo-fr/repo-fdr/lpr/calendar","inputSchema":_schema({"start":S,"as_of":S,"kind":S,"curve":S,"country":S,"min_importance":I},["start","as_of","kind"])},
  {"name":"model-status","description":"查看模型配置状态，不显示密钥、不调用云端","inputSchema":_schema({})},

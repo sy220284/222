@@ -171,6 +171,15 @@ class Workspace:
                 start=date.fromisoformat(a["start"]);d=date.fromisoformat(a["as_of"])
                 if name=="corporate-events":return corporate(a["kind"],a["ticker"],start,d,a.get("detail",False))
                 return macro(a["kind"],start,d,a.get("curve","all"),a.get("country","中国"),a.get("min_importance",1))
+            if name=="valuation-calc":
+                from .financial_analysis import calculate
+                return calculate(a["function"],a["arguments"])
+            if name=="financial-analysis":
+                from .financial_analysis import financial_analysis
+                return financial_analysis(a["ticker"],date.fromisoformat(a["as_of"]),a.get("years",3))
+            if name=="industry-events":
+                from .industry_events import industry_events
+                return industry_events(a["ticker"],date.fromisoformat(a["start"]),date.fromisoformat(a["as_of"]))
             if name in ("financial-reconstruction","sina-flow","industry-chain","historical-industry"):
                 from .financials import financials,sina_flow
                 from .industry_chain import segment_graph,historical_industry
@@ -352,7 +361,7 @@ class Workspace:
             elif name in ("research","deepseek-research"):
                 from .research import build,synthesize,synthesize_deepseek
                 selected=a.get("sources",[])
-                allowed={"flows","sina-flow","chip","chip-model","dragon-tiger","announcements","news","fundamentals","financial-reconstruction","industry-chain","historical-industry"}
+                allowed={"flows","sina-flow","chip","chip-model","dragon-tiger","announcements","news","fundamentals","financial-reconstruction","financial-analysis","industry-events","industry-chain","historical-industry"}
                 if not isinstance(selected,list) or any(x not in allowed for x in selected):raise ValueError("研究证据来源无效")
                 s=w._get(a["ticker"],a.get("as_of"));failures={}
                 from .prediction_evidence import archived_predictions

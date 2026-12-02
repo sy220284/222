@@ -1,0 +1,18 @@
+name: Vibe-Research原生财务与产业事件验收
+on:
+  push:
+    branches: [integration/alphastock-core]
+    paths: ['alphastock/financial_analysis.py','alphastock/industry_events.py','alphastock/vendor/vibe_*','alphastock/vendor/vibe_calc/**','alphastock/vendor/seeds/chokepoint_keywords.json','scripts/probe_vibe_native_analysis.py','tests/test_vibe_native_analysis.py','.github/workflows/vibe-native-analysis.yml']
+  workflow_dispatch:
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -e '.[data]'
+      - run: python -m unittest discover -s tests -p test_vibe_native_analysis.py -v
+      - run: python scripts/probe_vibe_native_analysis.py

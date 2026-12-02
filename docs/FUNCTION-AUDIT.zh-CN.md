@@ -59,3 +59,7 @@
 直接提取 a-stock-data@0121f1ed0fa44025c13f96cb8b03062b31fc3938 的§14事件、§11宏观、严格分页与HTTP解析，接入 corporate-events、macro-data 公共入口（Web、CLI workspace-action、MCP）。十类公司数据、七类宏观数据；历史回填明确标记非严格PIT，PMI仅当日快照。原报告字段与缺失值保留。其他缺口继续按原台账，实际验收依赖新CI。
 
 筹码补缺：直接提取 a-stock-data §4.6 完整三角筹码递推及 FinGenius 原生套牢/集中度阈值，已有 chip-model 路径一次获取原始价/后复权/真实换手，同时给出 go-stock 与三角模型、70/90成本区间、套牢、迁移、稳定性及集中度变化；不接入上游缺数据时生成假默认值或无证据的主力持仓判断。P2实源脚本增加原生算法断言。
+
+88638fdd 验证：公司事件/宏观17/17（[实源](https://github.com/sy220284/222/actions/runs/46815102570)）、[P2双筹码实源](https://github.com/sy220284/222/actions/runs/46815102568)通过。
+
+P4原生财务与产业事件：固定Vibe-Research@bc2923981ea675d8310e59f2f0f07f1973fac7e9，移植calc七文件及24个原生函数（公式计算保留，修改包导入），接入 valuation-calc；财务摘要按上游字段及缺失矩阵与BaoStock披露日期交集，复用原生单季/TTM/同比/环比；移植卡口标题分类器、否定、新动作、去重和原始分类表，接入 industry-events，挂入综合研究可选来源。实际验收以新CI为准；商誉、应收、真实供销图和原始历史版本仍开放；TradingAgents-CN专有核心不复制，使用MIT上游等价能力补充。
