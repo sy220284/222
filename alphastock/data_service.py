@@ -6,10 +6,13 @@ from . import evidence,providers,data_cache
 from .data import csv_text,CNEquity,baostock_series
 from .series_store import restore
 
-ACTIONS=frozenset(["import_csv","historical-universe","fetch_index","fetch_execution_pair","lake-dataset","tencent-quotes","minute-snapshot","daily-package","historical-roster","security-basic","trading-calendar","data-coverage","bse-listing","sina-hfq","sina-adjust","fetch_daily"])
+ACTIONS=frozenset(["tsp-native-snapshot","import_csv","historical-universe","fetch_index","fetch_execution_pair","lake-dataset","tencent-quotes","minute-snapshot","daily-package","historical-roster","security-basic","trading-calendar","data-coverage","bse-listing","sina-hfq","sina-adjust","fetch_daily"])
 
 def execute(workspace,name,args):
     if name not in ACTIONS:raise ValueError("未知领域操作")
+    if name=="tsp-native-snapshot":
+        from .tsp_native import execute as native_snapshot
+        return native_snapshot(workspace,args)
     a=dict(args);basis=a.pop("basis","hfq")
     if name=="import_csv":
         content=a["content"]

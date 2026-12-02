@@ -18,3 +18,11 @@
 4. 以 TSP 专业工作台为候选界面底座，接入 222 波浪、股性、共振、基本面、模型与证据；统一权限和任务接口。
 5. Desktop 与 Agent 使用同一契约；解决 MCP 版本冲突、可选调度及模型隔离；独立安装、端到端与原阶段回归验收。
 未通过验证前不改 P0—P10 门禁、不发布、不启用自动调度或实盘。原样引入不等于完成产品融合。
+
+## 完整源码导入实证
+2026-12-02，提交 0c89e532feae4161bc314b65f0b5581da993b4f4，Actions 46872211580 成功，1913 个文件条目，子树 SHA 与上游完全一致。一次性导入工作流已移除；未启用任何 TSP 调度或服务。
+
+## 第一条实际融合链路：Tivelo Data → 222
+使用原生 DataEngine.open_reader、BarQuery 和 HistoryQuery；按固定快照查询原生证券与历史数据，保留原生数据集、修订、来源、可知时间和完整精度原记录；转换到 222 行情时保持股数/人民币，不猜测停牌、限价、开盘容量。只有身份、历史版本、交易日历完整且历史日内可知的输入才能显式激活。最新重建或不完整证据仅归档，不改活动行情。
+安装（研究环境）：`python -m pip install -e . ./upstream/tick-stock-panel/packages/tivelo-contracts ./upstream/tick-stock-panel/packages/tivelo-data`。在启动时配置 `ALPHASTOCK_TIVELO_ROOT` 指向已发布原生湖。通过 `alphastock workspace-action --tool tsp-native-snapshot --arguments-file args.json --workspace ...` 调用；桌面统一 API 与已授权数据 MCP 共用契约。
+参数：snapshot_id、instrument_id、ticker、basis（raw/hfq）、start、as_of、activate（默认 false）。严格历史身份需要原生 instrument 数据集；缺失拒绝，前复权锚点不明确暂不接入。调用交易日历进行覆盖核验。该链路为原生市场数据互通，不能作为实际历史撮合证据。验收见 tsp-native 工作流；合成原生引擎测试与真实市场数据验收分别登记。

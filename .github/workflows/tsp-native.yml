@@ -1,0 +1,29 @@
+name: TSP 原生快照融合验收
+on:
+  push:
+    branches: ['integration/**']
+    paths: ['alphastock/tsp_native.py','alphastock/data_service.py','alphastock/contracts.py','tests/test_tsp_native.py','.github/workflows/tsp-native.yml','upstream/tick-stock-panel/**']
+  pull_request:
+    paths: ['alphastock/tsp_native.py','alphastock/data_service.py','alphastock/contracts.py','tests/test_tsp_native.py','.github/workflows/tsp-native.yml','upstream/tick-stock-panel/**']
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: 核对原样源码及安装原生组件
+        run: |
+          test "$(git rev-parse HEAD:upstream/tick-stock-panel)" = a8deda04128705e680868834a56f9416a69de022
+          python -m pip install -e . ./upstream/tick-stock-panel/packages/tivelo-contracts ./upstream/tick-stock-panel/packages/tivelo-data pytest
+          python -m pip check
+      - name: 验证真实原生发布、读取、历史身份与 222 数据证据
+        run: |
+          python -m pytest -q tests/test_tsp_native.py
+          python -m pytest -q upstream/tick-stock-panel/packages/tivelo-data/tests/test_snapshots.py

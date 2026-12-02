@@ -88,6 +88,7 @@ READ_TOOLS=[
  {"name":"vibe","description":"已审查的 Vibe 只读工具","inputSchema":_schema({"tool":S,"arguments":O},["tool"])}
 ]
 DATA_TOOLS=[
+ {"name":"tsp-native-snapshot","description":"从启动时配置的 Tivelo 原生数据湖读取固定快照并归档；完整历史证据才允许显式激活","inputSchema":_schema({"snapshot_id":S,"instrument_id":S,"ticker":S,"basis":S,"start":S,"as_of":S,"activate":B},["snapshot_id","instrument_id","ticker","basis","start","as_of"])},
  {"name":"fetch_daily","description":"使用启动时已配置的供应商采集并激活明确覆盖的行情","inputSchema":_schema({"ticker":S,"provider":S,"start":S,"as_of":S,"basis":S,"refresh":B},["ticker","provider","start","as_of","basis"])},
  {"name":"fetch_index","description":"采集指定指数基准","inputSchema":_schema({"ticker":S,"provider":S,"start":S,"as_of":S},["ticker","start","as_of"])},
  {"name":"fetch_execution_pair","description":"从启动配置的 CNEquity 读取原始价及复权成交对照","inputSchema":_schema({"ticker":S,"start":S,"as_of":S},["ticker","start","as_of"])},
