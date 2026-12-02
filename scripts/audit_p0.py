@@ -10,7 +10,7 @@ def audit():
     plan=(ROOT/"docs/INTEGRATION-PLAN.zh-CN.md").read_text()
     expected=set(re.findall(r"^\| ([\w.-]+/[\w.-]+) \|",plan,re.M))
     upstream=manifest["upstream"]
-    assert len(expected)==23 and len(upstream)==23
+    assert len(expected)==22 and len(upstream)==22
     assert {x["repo"] for x in upstream}==expected,"上游清单与原计划不一致"
     for x in upstream:
         assert x["license"] and x["mode"] and x["note"] and isinstance(x["vendored_files"],list)
