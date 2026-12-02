@@ -48,7 +48,7 @@ class MinuteDailyGateTests(unittest.TestCase):
         incomplete=run({**payload,"daily_history":missing})
         self.assertEqual(next(r for r in incomplete["daily_filter"] if r["symbol"]==low and r["trade_date"]==str(dates[3]))["status"],"unknown")
         with self.assertRaisesRegex(ValueError,"前一交易日"):
-            run({**payload,"daily_history":{**history,"sessions":list(map(str,dates[2:]))}})
+            run({**payload,"daily_history":{**history,"sessions":list(map(str,dates[2:])),"series":[]}})
         with self.assertRaisesRegex(ValueError,"交易日缺口"):
             run({**payload,"daily_history":{**history,"series":[series_payload(replace(a,bars=(a.bars[0],*a.bars[2:]))),series_payload(b)]}})
         from alphastock.minute_daily_gate import frozen_window
