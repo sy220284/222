@@ -28,10 +28,19 @@ def _price_match(rows,package,day,endpoint):
             raise ValueError("历史池日期价格核验不通过："+endpoint+" "+c+" "+str(day)+" "+str((price,p["close"],pct,expected)))
     return {"verified_rows":len(seen),"price_source":package["source"],"day":str(day)}
 
-def _money(boards,returns):
-    vals=[returns[c] for c in boards if c in returns]
-    return {**coverage(vals,len(boards)),"mean":mean(vals) if vals else None,"median":median(vals) if vals else None,
-            "positive_rate":sum(v>0 for v in vals)/len(vals) if vals else None}
+def _money(boards,returns,today_boards=None):
+    """Upstream coverage gate; returns use decimal fractions."""
+    observed={c:returns[c] for c in boards if c in returns}
+    vals=list(observed.values())
+    if any(not isfinite(v) for v in vals):raise ValueError("赚钱效应收益非有限数")
+    rate=len(vals)/len(boards) if boards else None
+    available=rate is not None and rate>=.5
+    status="not_applicable" if rate is None else "insufficient_coverage" if not available else "complete" if rate==1 else "observed_sample_only"
+    return {**coverage(vals,len(boards)),"available":available,"status":status,
+            "mean":mean(vals) if available else None,"median":median(vals) if available else None,
+            "positive_rate":sum(v>0 for v in vals)/len(vals) if available else None,
+            "limit_up_again_rate":sum(c in today_boards for c in observed)/len(vals) if available and today_boards is not None else None,
+            "scope":"full_cohort" if status=="complete" else "observed_sample_only" if available else None}
 
 def session(day,ak=None,request=None,package_loader=daily_package,pool_loader=None):
     from .marketdata import _pool_raw
@@ -85,15 +94,24 @@ def assemble_session(yesterday,today,sealed,prev_sealed,down,returns,package,evi
     groups={}
     for label,cohort in (("1进2",[c for c,n in yesterday.boards.items() if n==1]),("2进3",[c for c,n in yesterday.boards.items() if n==2]),("3板以上晋级",[c for c,n in yesterday.boards.items() if n>=3])):
         n=sum(today.boards.get(c,0)==yesterday.boards[c]+1 for c in cohort)
-        groups[label]={"base":len(cohort),"promoted":n,"rate":n/len(cohort) if cohort else None}
+        resealed=sum(c in today.boards for c in cohort)
+        groups[label]={"base":len(cohort),"promoted":n,"rate":n/len(cohort) if cohort else None,
+                       "resealed":resealed,"resealed_rate":resealed/len(cohort) if cohort else None}
+    base=len(yesterday.boards)
+    promoted=sum(g["promoted"] for g in groups.values())
+    resealed=sum(g["resealed"] for g in groups.values())
     active=[r for r in package["rows"] if r["status"]=="priced" and r["previous_close"] and r["previous_close"]>0 and r["volume_shares"]>0]
     rets=[r["close"]/r["previous_close"]-1 for r in active]
     industry=Counter()
     for r in sealed:
         if r["industry"]:industry[r["industry"]]+=r["boards"]**2
     total=sum(industry.values())
-    result.update(previous_date=str(yesterday.day),promotion_tiers=groups,money_effect=_money(yesterday.boards,returns),
-        consecutive_premium_detail=_money({c:n for c,n in yesterday.boards.items() if n>=2},returns),
+    result.update(previous_date=str(yesterday.day),promotion_tiers=groups,
+        promotion_overall={"base":base,"promoted":promoted,"rate":promoted/base if base else None,
+                           "resealed":resealed,"resealed_rate":resealed/base if base else None},
+        promotion_definition="promoted=连续板位严格加一；resealed=昨日成员今日仍涨停（上游vibe-astock口径）",
+        money_effect=_money(yesterday.boards,returns,today.boards),
+        consecutive_premium_detail=_money({c:n for c,n in yesterday.boards.items() if n>=2},returns,today.boards),
         leader_gap=leader_gap(today.boards),ladder_continuity=ladder_continuity(today.boards),
         limit_down_count=len(down) if down is not None else None,limit_down_status="verified" if down is not None else "historical_empty_date_unverified",industry_focus=[{"industry":k,"weight":v/total} for k,v in industry.most_common()] if total else [],
         breadth={"advance":sum(v>0 for v in rets),"decline":sum(v<0 for v in rets),"flat":sum(v==0 for v in rets),"priced_active":len(rets),"median_return":median(rets) if rets else None,"scope":"TDX package active priced stocks, not independently complete roster"},
@@ -129,6 +147,17 @@ def theme_tree(s,current,previous):
     if current["as_of"]!=s["date"] or previous["as_of"]!=s["previous_date"]:raise ValueError("题材日期不匹配")
     groups=defaultdict(lambda:{"sealed":[],"previous":[],"broken":[],"down":[]})
     mapped=[];reason=current["reasons"];prior=previous["reasons"]
+    sealed_codes={r["symbol"] for r in s["sealed"]}
+    broken_codes=set(s["broken"] or [])
+    down_codes=set(s["limit_down"] or [])
+    covered=sum(bool(tags_of(reason.get(c,""))) for c in sealed_codes)
+    prior_covered=sum(bool(tags_of(prior.get(c,""))) for c in s["previous_boards"])
+    current_complete=covered==len(sealed_codes)
+    prev_complete=prior_covered==len(s["previous_boards"])
+    has_prev=bool(prior_covered)
+    def attribution(c):return tags_of(reason.get(c) or prior.get(c) or "")
+    broken_covered=sum(bool(attribution(c)) for c in broken_codes)
+    down_covered=sum(bool(attribution(c)) for c in down_codes) if s["limit_down"] is not None else None
     for r in s["sealed"]:
         tags=list(dict.fromkeys(tags_of(reason.get(r["symbol"],""))))
         for tag in tags:
@@ -137,18 +166,33 @@ def theme_tree(s,current,previous):
         for tag in set(tags_of(prior.get(c,""))):groups[tag]["previous"].append(c)
     for key,field in (("broken","broken"),("limit_down","down")):
         for c in s[key] or []:
-            for tag in set(tags_of(reason.get(c,prior.get(c,"")))):groups[tag][field].append(c)
+            for tag in set(attribution(c)):groups[tag][field].append(c)
     rows=[]
     for tag,g in groups.items():
         n=len(g["sealed"]);p=len(g["previous"]);b=len(g["broken"]);d=len(g["down"])
         from .vendor.vibe_shortline import _state_of
-        state=_state_of({"limit_up":n,"highest":max((r["boards"] for r in g["sealed"]),default=0),"prev_members":p,"continuation_rate":len({r["symbol"] for r in g["sealed"]}&set(g["previous"]))/p if p else None,"broken_rate":b/(n+b) if n+b else None,"first_boards":sum(r["boards"]==1 for r in g["sealed"])},has_prev=bool(prior),prev_complete=all(tags_of(prior.get(c,"")) for c in s["previous_boards"]))
+        # Follow prior members by security identity, even if labels change.
+        prev_codes=set(g["previous"])
+        still_up=len(prev_codes&sealed_codes)
+        cont=still_up/p if p else None
+        br=b/(n+b) if n+b else None
+        state=_state_of({"limit_up":n,"highest":max((r["boards"] for r in g["sealed"]),default=0),"prev_members":p,"continuation_rate":cont,"broken_rate":br,"first_boards":sum(r["boards"]==1 for r in g["sealed"])},has_prev=has_prev,prev_complete=prev_complete)
+        if not current_complete:
+            state="当日题材覆盖不足，状态待核验"
+        elif n==0 and still_up:
+            state="昨日成员仍涨停，今日题材标签变化"
         rows.append({"theme":tag,"state":state,**g,"sealed_count":n,"previous_count":p,"first_board_count":sum(r["boards"]==1 for r in g["sealed"]),
             "max_boards":max((r["boards"] for r in g["sealed"]),default=0),
-            "continuation_rate":len({r["symbol"] for r in g["sealed"]}&set(g["previous"]))/p if p else None,
-            "broken_count":b,"limit_down_count":d if s["limit_down"] is not None else None})
+            "continuation_rate":cont,"previous_still_up":still_up,
+            "continuation_scope":"known_prior_theme_members" if p else None,
+            "same_label_continuation_rate":len({r["symbol"] for r in g["sealed"]}&prev_codes)/p if p else None,
+            "previous_broken_or_down":len(prev_codes&(broken_codes|down_codes)) if s["limit_down"] is not None else None,
+            "previous_broken_count":len(prev_codes&broken_codes),
+            "broken_count":b,"broken_rate":br,"limit_down_count":d if s["limit_down"] is not None else None})
     rows.sort(key=lambda r:(-r["sealed_count"],-r["max_boards"],r["theme"]))
-    covered=sum(bool(tags_of(reason.get(r["symbol"],""))) for r in s["sealed"])
-    return {"as_of":s["date"],"status":"available" if covered else "unavailable","rows":rows,"source":current["source"],
-            "coverage":coverage([1.]*covered,len(s["sealed"])),"previous_coverage":coverage([1. for c in s["previous_boards"] if tags_of(prior.get(c,""))],len(s["previous_boards"])),
-            "weighted_focus":weighted_focus(mapped),"warning":"源站事件归因；多标签重复归属，非行业分类，未覆盖证券不填补"}
+    return {"as_of":s["date"],"status":"available" if covered and current_complete else "partial" if covered else "unavailable","rows":rows,"source":current["source"],
+            "coverage":coverage([1.]*covered,len(sealed_codes)),"previous_coverage":coverage([1.]*prior_covered,len(s["previous_boards"])),
+            "broken_attribution_coverage":coverage([1.]*broken_covered,len(broken_codes)),
+            "down_attribution_coverage":coverage([1.]*down_covered,len(down_codes)) if down_covered is not None else None,
+            "concentration":rows[0]["sealed_count"]/len(sealed_codes) if covered and sealed_codes else None,
+            "weighted_focus":weighted_focus(mapped),"warning":"源站事件归因；多标签重复归属；延续率按昨日已归因证券今日实际涨停计算；权重0.5为统一中性系数；未覆盖证券不填补"}

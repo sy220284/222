@@ -15,7 +15,7 @@ alphastock web --workspace .alphastock
 Web 在本机 http://127.0.0.1:8765。可从空工作区导入 CSV 或下载实际行情，持久化保存行情、研究结果、模型、预测及验证。CLI、Web、MCP 共用核心。
 CSV 必须包含 symbol,trade_date,open,high,low,close,volume（股）；回测原始价文件还需明确 suspended,limit_up,limit_down。成交额 amount（元）用于模型。回测已有公司行动显式结算、日期化税费、无涨跌幅例外、分钟容量撮合；需提供交易状态及限价证据，仍未覆盖所有历史例外及真实队列，不用于直接交易。
 
-CNEquity 只读 HTTP MCP（需独立配置已发布数据的湖，真实服务接入尚待验证）：
+CNEquity 只读 HTTP MCP（需独立配置已发布数据的湖，原生数据湖与HTTP MCP已联调；全量采集仍待验证）：
 ```bash
 alphastock analyze --cne-url http://127.0.0.1:8788/mcp --symbol 600519.SH --basis hfq --start 2024-01-01 --as-of 2026-11-27
 ```
@@ -28,7 +28,7 @@ BaoStock 可选依赖：单独安装 baostock，再用 --baostock --start ...；
 可选 AlphaSift Python 包通过 `alphastock alphasift --strategy balanced_alpha` 调用。Kronos/Qlib 适配器需要调用者提供已固定版本的模型/数据集和交易日历，Qlib原生训练、Kronos真实权重推理已通过。
 
 ## 授权与质量
-上游代码、模型权重、数据授权分别核实；当前独立实现，未复制受限源码。当前没有实盘交易、定时任务或子代理。历史与预测准确率尚未通过真实市场基准验收。
+上游代码、模型权重、数据授权分别核实；当前包括独立实现、已固定版本的上游运行时及源码移植；具体文件与许可见 [第三方台账](docs/third-party-inventory.json)。当前没有实盘交易、定时任务或子代理。历史与预测准确率尚未通过真实市场基准验收。
 
 ### 预测验证与上游研究接口
 - forecast / record / evaluate / predictions：历史经验分布基准、预测留痕及后验验证。需要 --ledger（写入时）及 --prediction-id（核验时）；回填预测与前瞻记录分开。
@@ -60,6 +60,6 @@ Web 可操作组合资金回测、历史成分股、波浪目标验证、四阶�
 ## 基础工程审计
 `python scripts/audit_p0.py` 核对原方案23个上游、直接依赖声明和授权状态；`alphastock runtime-info` 查看代码、契约及实际依赖版本。P0验收以 [P0验收清单](docs/P0-ACCEPTANCE.zh-CN.md) 和最新CI为准。完整第三方分发许可尚未批准，当前仅限研究运行。
 
-阶段闭环状态见 [阶段门禁](docs/STAGE-GATES.zh-CN.md)。P0 基础工程已验收，P1 开放；后续按阶段验证。
+阶段闭环状态以 [阶段门禁](docs/STAGE-GATES.zh-CN.md) 为唯一当前状态来源；按阶段记录功能验收、实源覆盖和未完成事项。
 
 P1 新增数据入口：腾讯实时报价/近期分钟、沪深北通达信盘后包、历史证券名录、上市退市查询、交易日历、数据覆盖核验、新浪后复权。直接移植源及版本见 [P1验收](docs/P1-ACCEPTANCE.zh-CN.md)。

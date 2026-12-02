@@ -1,6 +1,7 @@
 """P2: shared-contract adapter for the unmodified upstream factor engine."""
 from dataclasses import asdict
 from math import isfinite
+from statistics import stdev
 from .analysis import indicators,ema
 from .domain import Series
 
@@ -34,9 +35,14 @@ def technical_snapshot(s:Series,raw:Series|None=None):
             if n<min_n:q[k]=None
         if not any(b.volume>0 for b in s.bars):
             for k in ("obv","obv_ma20","obv_trend","obv_divergence","vwap_20","vwap_bias_pct","mfi_14","mfi_status"):q[k]=None
+        if not any(b.volume>0 for b in s.bars[-20:]):
+            for k in ("obv_trend","obv_divergence","vwap_20","vwap_bias_pct"):q[k]=None
         if q["mfi_14"] is None:q["mfi_status"]=None
-        if n>=60 and len({b.close for b in s.bars[-60:]})==1:q["sharpe_60"]=None
-        if n<61 or q["mfi_14"] is None or q["adx_14"] is None:
+        if n>=60:
+            tail=s.bars[-60:]
+            rets=[b.close/a.close-1 for a,b in zip(tail,tail[1:])]
+            if stdev(rets)<=1e-12:q["sharpe_60"]=None
+        if n<61 or q["mfi_14"] is None or q["adx_14"] is None or q["obv_trend"] is None:
             q["quant_composite_score"]=None
     for k,v in q.items():
         if isinstance(v,float) and not isfinite(v):q[k]=None
@@ -50,7 +56,11 @@ def technical_snapshot(s:Series,raw:Series|None=None):
         if n<20 or len(tail)<20:status="insufficient_history"
         elif [b.day for b in tail]!=[b.day for b in s.bars[-20:]]:status="unaligned_sessions"
         elif all(b.amount is not None for b in tail) and sum(b.volume for b in tail)>0:
-            exact=sum(b.amount for b in tail)/sum(b.volume for b in tail);status="available"
+            total_amount=sum(b.amount for b in tail)
+            if total_amount<=0 or any((b.volume==0 and b.amount>0) or (b.volume>0 and b.amount==0) for b in tail):
+                status="inconsistent_raw_amount_or_volume"
+            else:
+                exact=total_amount/sum(b.volume for b in tail);status="available"
     from .go_stock import candle_patterns,rsi_sma,UPSTREAM as pattern_version
     basic["rsi14_sma_go_stock"]=rsi_sma([b.close for b in s.bars])[-1]
     return {"candle_patterns":candle_patterns(s.bars),"pattern_algorithm":pattern_version,"symbol":s.ticker,"as_of":str(s.as_of),"last_bar":str(s.bars[-1].day),"basis":s.basis,

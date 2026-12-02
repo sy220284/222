@@ -51,3 +51,32 @@ class P4MarketTests(unittest.TestCase):
         s={"date":"2024-06-28","previous_date":"2024-06-27","sealed":[{"symbol":"600519.SH","boards":2}],"previous_boards":{"600519.SH":1},"broken":[],"limit_down":None}
         r=theme_tree(s,{"as_of":s["date"],"source":"fixture","reasons":{"600519.SH":"消费复苏"}},{"as_of":s["previous_date"],"reasons":{"600519.SH":"消费复苏"}})
         self.assertIsNone(r["rows"][0]["limit_down_count"])
+
+    def test_money_coverage_gate_and_reseal(self):
+        boards={str(i):1 for i in range(5)}
+        a=_money(boards,{"0":.1,"1":-.1},{"0":2})
+        self.assertEqual(a["status"],"insufficient_coverage")
+        self.assertIsNone(a["mean"])
+        self.assertIsNone(a["limit_up_again_rate"])
+        self.assertEqual(a["coverage_rate"],.4)
+        b=_money(boards,{"0":.1,"1":-.1,"2":.03},{"0":2})
+        self.assertEqual(b["status"],"observed_sample_only")
+        self.assertAlmostEqual(b["limit_up_again_rate"],1/3)
+        self.assertEqual(_money({}, {})["status"],"not_applicable")
+
+    def test_theme_cohort_tracks_reseal_not_label(self):
+        a,b="600519.SH","000001.SZ"
+        s={"date":"2024-06-28","previous_date":"2024-06-27","sealed":[{"symbol":a,"boards":2},{"symbol":b,"boards":1}],"previous_boards":{a:1},"broken":[],"limit_down":None}
+        prev={"as_of":s["previous_date"],"reasons":{a:"旧题材"}}
+        cur={"as_of":s["date"],"source":"fixture","reasons":{a:"新题材",b:"金融"}}
+        r=theme_tree(s,cur,prev)
+        old=next(x for x in r["rows"] if x["theme"]=="旧题材")
+        self.assertEqual(old["continuation_rate"],1)
+        self.assertEqual(old["same_label_continuation_rate"],0)
+        self.assertEqual(old["previous_still_up"],1)
+        self.assertEqual(old["state"],"昨日成员仍涨停，今日题材标签变化")
+        self.assertIsNone(old["previous_broken_or_down"])
+        cur["reasons"].pop(b)
+        r=theme_tree(s,cur,prev)
+        self.assertEqual(r["status"],"partial")
+        self.assertTrue(all(x["state"]=="当日题材覆盖不足，状态待核验" for x in r["rows"]))

@@ -33,6 +33,25 @@ class TechnicalTests(unittest.TestCase):
         self.assertIsNone(a["factors"]["obv"])
         self.assertIsNone(a["raw_vwap20"]["value"])
         self.assertIsNone(a["factors"]["quant_composite_score"])
+    def test_undefined_return_variance_and_recent_volume(self):
+        from dataclasses import replace
+        s=self.make(61)
+        geometric=tuple(replace(b,open=2.**i,high=2.**i,low=2.**i,close=2.**i,amount=2.**i*b.volume) for i,b in enumerate(s.bars))
+        a=technical_snapshot(replace(s,bars=geometric))
+        self.assertIsNone(a["factors"]["sharpe_60"])
+        stopped=tuple(replace(b,volume=0,amount=0) if i>=41 else b for i,b in enumerate(s.bars))
+        a=technical_snapshot(replace(s,bars=stopped))
+        self.assertIsNone(a["factors"]["obv_trend"])
+        self.assertIsNone(a["factors"]["obv_divergence"])
+        self.assertIsNone(a["factors"]["vwap_typical_proxy20"])
+        self.assertIsNone(a["factors"]["quant_composite_score"])
+    def test_inconsistent_raw_vwap(self):
+        from dataclasses import replace
+        s=self.make()
+        bars=tuple(replace(b,amount=0) for b in s.bars)
+        a=technical_snapshot(replace(s,bars=bars))
+        self.assertIsNone(a["raw_vwap20"]["value"])
+        self.assertEqual(a["raw_vwap20"]["status"],"inconsistent_raw_amount_or_volume")
     def test_workspace_route(self):
         import tempfile
         from alphastock.workspace import Workspace
