@@ -19,11 +19,11 @@ def sw_industry_history() -> pd.DataFrame:
         r = requests.get(SW_URL, headers={"User-Agent": "Mozilla/5.0"}, timeout=60, verify=ca or True)
         r.raise_for_status()
     except requests.exceptions.SSLError as e:
-        # 2026-08-19 实测：纯 certifi 环境握手正常，证书链完整，无需手动补中间证书。
-        # 保留此分支是为了在站点证书回归时给出可操作的提示，而不是吞掉异常。
+        # Preserve certificate validation and report the actual upstream error.
+        # An expired certificate cannot be repaired by updating local roots.
         raise RuntimeError(
-            "申万站点 SSL 握手失败。2026-08 实测其证书链正常，若你遇到此错误，"
-            "多半是本机 CA 包过旧或中间人代理：先试 `pip install -U certifi`。"
+            "申万官方历史分类 HTTPS 证书校验失败；源站证书过期需由源站修复。"
+            "证书链问题则需核实本机信任链；保持校验开启，不使用未经验证的历史分类。"
             f"原始错误: {e}"
         ) from e
     df = pd.read_excel(io.BytesIO(r.content))

@@ -68,6 +68,15 @@ def columns(value,row):
     known=next((d for k in ("published_date","announce_date","notice_date","publication_date") if (d:=_day(row.get(k))) is not None),None)
     return sym,observation,known
 
+def snapshot_day(kind,value):
+    """Only documented cross-sections have an envelope observation date."""
+    source=value.get("source")
+    if kind in ("historical-roster","daily-package") or (
+            kind=="cached_data" and isinstance(source,str) and
+            (source=="BaoStock:query_all_stock" or source.startswith("TDX daily package"))):
+        return _day(value.get("as_of"))
+    return None
+
 def publish(root,digest,kind,value,canonical):
     import duckdb
     sections=eligible(kind,value)
@@ -119,8 +128,13 @@ def window(root,digest,descriptor,section,offset,limit,symbol,start,end,loads):
     if section not in descriptor["sections"]:raise ValueError("证据分区不存在")
     clauses=["section=?"];params=[str(path),section]
     if symbol is not None:clauses.append("symbol=?");params.append(symbol)
-    if start is not None:clauses.append("observation_date>=CAST(? AS DATE)");params.append(start)
-    if end is not None:clauses.append("observation_date<=CAST(? AS DATE)");params.append(end)
+    # Existing Parquet files may lack a row date for roster cross-sections.
+    # Resolve only a known snapshot envelope, without modifying its digest or file.
+    snapshot=snapshot_day(descriptor["kind"],descriptor["value"])
+    for op,value in ((">=",start),("<=",end)):
+        if value is not None:
+            if snapshot is None:clauses.append("observation_date"+op+"CAST(? AS DATE)");params.append(value)
+            else:clauses.append("coalesce(observation_date,CAST(? AS DATE))"+op+"CAST(? AS DATE)");params.extend((snapshot,value))
     where=" AND ".join(clauses)
     with closing(duckdb.connect(":memory:",config={"threads":1})) as db:
         total=db.execute("SELECT count(*) FROM read_parquet(?) WHERE "+where,params).fetchone()[0]
@@ -150,6 +164,7 @@ def query(db,digest,section,offset=0,limit=200,symbol=None,start=None,end=None):
         matched=[]
         for i,record in enumerate(value[section]):
             sym,d,_=columns(value,record)
+            if d is None:d=snapshot_day(kind,value)
             if symbol is not None and sym!=symbol:continue
             if start is not None and (d is None or d<start):continue
             if end is not None and (d is None or d>end):continue

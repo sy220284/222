@@ -82,3 +82,24 @@ class RecordLakeTests(unittest.TestCase):
             again=invoke(w,"storage-migrate",{},desktop=True)
             self.assertEqual(again["structured_migrated"],0)
             self.assertEqual(again["structured_verified"],1)
+
+    def test_roster_envelope_date_is_observation_not_publication(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            w=Workspace(tmp)
+            value={"source":"BaoStock:query_all_stock","as_of":"2024-06-28","rows":[{"symbol":"600519.SH","name":"example"}]}
+            with closing(evidence.connect(w.path)) as db,db:
+                for kind in ("historical-roster","cached_data"):
+                    ident=evidence.store(db,kind,value)
+                    for start,end,count in (("2024-06-28","2024-06-28",1),("2024-06-29","2024-06-29",0)):
+                        self.assertEqual(record_lake.query(db,ident,"rows",start=start,end=end)["total"],count)
+                raw=evidence.canonical({"kind":"historical-roster","value":value})
+                legacy=sha256(raw.encode()).hexdigest()
+                # Re-create old inline format in a fresh evidence database.
+            other=Workspace(tmp+"/legacy")
+            with closing(evidence.connect(other.path)) as db,db:
+                db.execute("INSERT INTO evidence VALUES(?,?,?,?)",(legacy,"historical-roster","legacy",raw))
+                self.assertEqual(record_lake.query(db,legacy,"rows",start="2024-06-28",end="2024-06-28")["total"],1)
+                self.assertEqual(record_lake.query(db,legacy,"rows",start="2024-06-29")["total"],0)
+                # A financial row without a date must remain unknown.
+                ident=evidence.store(db,"financial-reconstruction",value)
+                self.assertEqual(record_lake.query(db,ident,"rows",start="2024-06-28")["total"],0)
