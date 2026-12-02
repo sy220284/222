@@ -83,7 +83,7 @@ def _previous_closes(rows,bars):
         out[key]=value
     return out
 
-def _features(bars,references=None):
+def _feature_frame(bars,references=None):
     try:
         import polars as pl
     except ModuleNotFoundError as exc:
@@ -110,7 +110,11 @@ def _features(bars,references=None):
         features = build_feature_frame(frame)
     if features.height != len(bars):
         raise ValueError("分时特征和原始分钟数量不一致")
-    return features.iter_rows(named=True)
+    return features
+
+
+def _features(bars,references=None):
+    return _feature_frame(bars,references).iter_rows(named=True)
 
 
 def _aligned(bars, rows):
@@ -120,33 +124,42 @@ def _aligned(bars, rows):
         yield bar, row
 
 
-def _configured_orders(bars, strategy, quantity,references=None):
-    rows = _features(bars,references)
-    from .intraday_rules import conditions, matches, ranking
+def _edge_rows(bars,rules,references=None):
+    """Reuse upstream expression compiler and rising edges on verified contiguous bars."""
+    import polars as pl
+    from .vendor.tsp_intraday_signals import build_intraday_expressions,apply_intraday_edges
+    frame=_feature_frame(bars,references)
+    segments=[];valid=[];segment=0;previous=None
+    for bar,row in _aligned(bars,frame.iter_rows(named=True)):
+        usable=not bar.suspended and bool(bar.volume)
+        adjacent=previous is not None and previous.ticker==bar.ticker and clock(previous.end)==clock(bar.start)
+        if not adjacent or not usable:segment+=1
+        segments.append(segment);valid.append(usable)
+        previous=bar if usable else None
+    frame=frame.with_columns(pl.Series("edge_segment",segments),pl.Series("edge_usable",valid)).filter(pl.col("edge_usable"))
+    definitions=[{"id":side,"timeframe":"intraday","conditions":rule} for side,rule in rules.items() if rule]
+    exprs=build_intraday_expressions(definitions)
+    if len(exprs)!=len(definitions):raise ValueError("盘中信号编译不完整")
+    evaluated=apply_intraday_edges(frame,exprs)
+    lookup={(b.ticker,clock(b.end).replace(tzinfo=None)):b for b in bars}
+    for row in evaluated.iter_rows(named=True):
+        yield lookup[row["symbol"],row["datetime"]],row
 
-    rules = {side: conditions(strategy.get(f"{side}_conditions", [])) for side in ("buy", "sell")}
-    rank = ranking(strategy.get("buy_rank"))
+def _configured_orders(bars, strategy, quantity,references=None):
+    from .intraday_rules import conditions, ranking
+    raw_rules={side:strategy.get(f"{side}_conditions",[]) for side in ("buy","sell")}
+    rules={side:conditions(rule) for side,rule in raw_rules.items()}
+    rank=ranking(strategy.get("buy_rank"))
     needs_reference=any(left=="pct_vs_prev_close" or right=="pct_vs_prev_close" for rule in rules.values() for left,_,right in rule) or bool(rank and rank[0]=="pct_vs_prev_close")
     if needs_reference and {(b.ticker,clock(b.end).date()) for b in bars} - set(references or {}):
         raise ValueError("昨收条件需要每个证券交易日的明确开盘前参考价证据")
     if not any(rules.values()) or (rank and not rules["buy"]):
         raise ValueError("至少配置一侧条件，买入排名需要买入条件")
-
-    candidates = []
-    previous_bar, previous_row = None, None
-    matched = {}
-    for bar, row in _aligned(bars, rows):
-        if bar.suspended or not bar.volume:
-            previous_bar, previous_row = None, None
-            continue
-        adjacent = (previous_bar is not None and previous_bar.ticker == bar.ticker
-                    and clock(previous_bar.end) == clock(bar.start))
-        for side, rule in rules.items():
-            active = matches(rule, previous_row if adjacent else None, row)
-            if adjacent and active and not matched[side]:
-                candidates.append((clock(bar.end), side, bar, row))
-            matched[side] = active
-        previous_bar, previous_row = bar, row
+    candidates=[]
+    for bar,row in _edge_rows(bars,raw_rules,references):
+        for side,rule in rules.items():
+            if rule and row["csgi_"+side]:
+                candidates.append((clock(bar.end),side,bar,row))
 
     emitted = set()
     hits, orders, screening = [], [], []
@@ -187,34 +200,19 @@ def _configured_orders(bars, strategy, quantity,references=None):
 
 
 def _orders(bars, buy_signal, sell_signal, quantity):
-    hits, orders = [], []
-    previous = None
-    emitted = set()
-    sides = {signal: side for signal, side in ((buy_signal, "buy"), (sell_signal, "sell")) if signal}
-    for bar, row in _aligned(bars, _features(bars)):
-        end = clock(bar.end)
-        if bar.suspended or not bar.volume or row["vwap"] is None:
-            previous = None
-            continue
-        delta = row["price"] - row["vwap"]
-        crossing = None
-        if previous and previous[0] == bar.ticker and previous[1] == clock(bar.start):
-            before = previous[2]
-            if before <= 0 < delta:
-                crossing = UP
-            elif before >= 0 > delta:
-                crossing = DOWN
-        previous = bar.ticker, end, delta
-        if crossing not in sides:
-            continue
-        side = sides[crossing]
-        key = (bar.ticker, end.date(), side)
-        if key in emitted:
-            continue
-        emitted.add(key)
-        ident = f"{bar.ticker}:{end.date()}:{side}"
-        orders.append(Order(ident, bar.ticker, end, side, quantity))
-        hits.append({"order_id": ident, "symbol": bar.ticker, "signal": crossing, "side": side,
-                     "known_at": end.isoformat(), "price": row["price"], "vwap": row["vwap"],
-                     "source": bar.source})
-    return hits, orders
+    hits,orders=[],[]
+    emitted=set()
+    signals={side:signal for side,signal in (("buy",buy_signal),("sell",sell_signal)) if signal}
+    rules={side:[{"left":"price","op":"cross_up" if signal==UP else "cross_down","right":"field:vwap"}] for side,signal in signals.items()}
+    for bar,row in _edge_rows(bars,rules):
+        end=clock(bar.end)
+        for side,signal in signals.items():
+            if not row["csgi_"+side]:continue
+            key=(bar.ticker,end.date(),side)
+            if key in emitted:continue
+            emitted.add(key)
+            ident=f"{bar.ticker}:{end.date()}:{side}"
+            orders.append(Order(ident,bar.ticker,end,side,quantity))
+            hits.append({"order_id":ident,"symbol":bar.ticker,"signal":signal,"side":side,
+                         "known_at":end.isoformat(),"price":row["price"],"vwap":row["vwap"],"source":bar.source})
+    return hits,orders
