@@ -62,6 +62,12 @@ def minutes(ticker,rows,daily,days):
         bars=by[d]
         if [b.end for b in bars]!=expected:raise ValueError("分钟交易窗口不完整或乱序："+str(d))
         # Actual minute volume and daily volume must agree, within one share.
-        if abs(sum(b.volume for b in bars)-daily_map[d].volume)>1:raise ValueError("分钟与日线成交股数不一致："+str(d))
+        observed=sum(b.volume for b in bars);expected_volume=daily_map[d].volume
+        observed_amount=sum(b.amount for b in bars);expected_amount=daily_map[d].amount
+        if abs(observed-expected_volume)>1:
+            raise ValueError("分钟与日线成交股数不一致："+str(d)+
+                " minute_volume="+str(observed)+" daily_volume="+str(expected_volume)+
+                " minute_amount="+str(observed_amount)+" daily_amount="+str(expected_amount)+
+                " first_bucket_volume="+str(bars[0].volume)+" last_bucket_volume="+str(bars[-1].volume))
         result.extend(bars)
     return result
