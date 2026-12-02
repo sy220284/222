@@ -18,7 +18,7 @@ def restore(payload):
                   tuple(Bar(**{**r,"day":date.fromisoformat(r["day"])}) for r in payload["bars"]),payload["dataset_version"],tuple(date.fromisoformat(d) for d in payload.get("missing_suspended_sessions",[])),payload.get("asset_type","stock"))
 
 class Workspace:
-    def __init__(self,root,initial=None,raw=None,*,cne_url=None,kronos_checkout=None,model_dir=None,llm_endpoint=None,llm_model=None,deepseek_mode="fast",allow_cloud_mcp=False):
+    def __init__(self,root,initial=None,raw=None,*,cne_url=None,kronos_checkout=None,model_dir=None,llm_endpoint=None,llm_model=None,deepseek_mode="fast",allow_cloud_mcp=False,allow_data_mcp=False):
         self.root=Path(root).resolve();self.root.mkdir(parents=True,exist_ok=True)
         self.path=self.root/"evidence.sqlite3";self.ledger=self.root/"predictions.sqlite3"
         self.lock=RLock();self._active_snapshot=None
@@ -28,6 +28,7 @@ class Workspace:
         kronos_checkout,model_dir=paths(kronos_checkout,model_dir)
         self.config=dict(cne_url=cne_url,kronos_checkout=kronos_checkout,model_dir=model_dir,llm_endpoint=llm_endpoint,llm_model=llm_model,deepseek_mode=deepseek_mode)
         self.allow_cloud_mcp=bool(allow_cloud_mcp)
+        self.allow_data_mcp=bool(allow_data_mcp)
         with closing(evidence.connect(self.path)) as db:
             with db: db.execute("CREATE TABLE IF NOT EXISTS active_series(ticker TEXT NOT NULL,basis TEXT NOT NULL,digest TEXT NOT NULL REFERENCES evidence(digest),PRIMARY KEY(ticker,basis))")
             journal.init(db)
@@ -65,18 +66,20 @@ class Workspace:
     def dispatch(self,name,args):
         if not isinstance(args,dict) or not isinstance(name,str):raise ValueError("操作或参数无效")
         if name=="task-submit":return research_job.submit(self.path,args["action"],args["arguments"],args.get("timeout_seconds",180))
+        if name=="task-list":return research_job.listing(self.path,args.get("limit",30),args.get("before"))
         if name=="task-status":return research_job.status(self.path,args["id"],args.get("include_result",False))
         if name=="task-cancel":return research_job.cancel(self.path,args["id"])
         if name=="task-resume":return research_job.resume(self.path,args["id"])
+        # Lightweight status and index reads never wait behind synchronous computations.
+        if name=="history":
+            with closing(evidence.connect(self.path)) as db:return journal.history(db,args.get("limit",50),args.get("before"))
+        if name=="run-detail":
+            with closing(evidence.connect(self.path)) as db:return journal.detail(db,args["id"])
+        if name=="catalog":return self.catalog()
+        if name=="model-status":
+            from .model_config import status
+            return status(self.config["kronos_checkout"],self.config["model_dir"])
         with self.lock:
-            if name=="history":
-                with closing(evidence.connect(self.path)) as db:return journal.history(db,args.get("limit",50),args.get("before"))
-            if name=="run-detail":
-                with closing(evidence.connect(self.path)) as db:return journal.detail(db,args["id"])
-            if name=="catalog":return self.catalog()
-            if name=="model-status":
-                from .model_config import status
-                return status(self.config["kronos_checkout"],self.config["model_dir"])
             with closing(evidence.connect(self.path)) as db:
                 prior=self._active_snapshot
                 snap=prior if prior is not None else series_store.snapshot(self.path)

@@ -65,3 +65,18 @@ class SeriesView(Mapping):
                 raise ValueError("行情索引与原始证据不一致")
             self.cache[digest]=self.restore(payload)
         return self.cache[digest]
+
+def frozen_snapshot(db,refs):
+    """Resolve an archived input manifest without loading or rewriting its bars."""
+    result={}
+    for ref in refs:
+        key=(ref["symbol"],ref["basis"])
+        digest=ref["digest"]
+        row=db.execute("SELECT body FROM series_metadata WHERE digest=?",(digest,)).fetchone()
+        if row is None:
+            raise ValueError("冻结行情索引不存在")
+        meta=evidence.loads(row[0])
+        if key in result or key!=(meta["symbol"],meta["basis"]):
+            raise ValueError("冻结行情身份冲突")
+        result[key]=(digest,meta)
+    return result

@@ -11,7 +11,7 @@
 工作台「研究档案」和 MCP 均提供手动启动、查看结果、取消和恢复本地研究任务。任务冻结运行环境和输入。组合及分钟回测的归档编号或任务编号可以直接复盘持仓、成交费用和逐证券盈亏。
 
 ## 安装和使用
-Python 3.11+；基础功能只使用标准库。
+Python 3.11+；基础依赖 DuckDB，用于本地 Parquet 行情对象存储。
 ```bash
 python -m pip install -e .
 python -m unittest discover -s tests -v
@@ -31,7 +31,7 @@ alphastock analyze --cne-url http://127.0.0.1:8788/mcp --symbol 600519.SH --basi
 BaoStock 可选依赖：单独安装 baostock，再用 --baostock --start ...；不覆盖北交所，原始行情无成交限价证据，不直接进入模拟成交。
 
 ## AI/MCP
-**模型分层：DeepSeek推荐云端分析，Ridge/LightGBM本地数值学习，Kronos可选走势增强；FinGPT/PPO为可选专项。** 基础运行不需要模型。详见 [统一模型配置](docs/MODEL-CONFIG.zh-CN.md)。设置 DEEPSEEK_API_KEY 后可显式开启云端分析；alphastock model-status 查看配置。MCP云端工具需启动时明确指定 --allow-cloud-mcp。
+**模型分层：DeepSeek推荐云端分析，Ridge/LightGBM本地数值学习，Kronos可选走势增强；FinGPT/PPO为可选专项。** 基础运行不需要模型。详见 [统一模型配置](docs/MODEL-CONFIG.zh-CN.md)。设置 DEEPSEEK_API_KEY 后可显式开启云端分析；alphastock model-status 查看配置。MCP云端工具需启动时明确指定 --allow-cloud-mcp；若需允许 Agent 采集并激活已配置数据源的行情，显式指定 --allow-data-mcp。
 本地 STDIO 客户端可配置 alphastock 命令及参数 `mcp --csv /absolute/path.csv --basis hfq --as-of 2026-11-27`。工具白名单只读，不允许调用方指定任意文件或执行命令。可作为支持 MCP 的研究客户端（包括适配后的 Vibe-Trading）工具来源；已通过 Vibe-Trading 实际行情联调。没有启用任何派生代理。
 可选 AlphaSift Python 包通过 `alphastock alphasift --strategy balanced_alpha` 调用。Kronos/Qlib 适配器需要调用者提供已固定版本的模型/数据集和交易日历，Qlib原生训练、Kronos真实权重推理已通过。
 

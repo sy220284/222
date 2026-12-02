@@ -28,6 +28,7 @@ def main():
     p.add_argument("--workspace");p.add_argument("--kronos-checkout");p.add_argument("--future-sessions");p.add_argument("--paths",type=int,default=10)
     p.add_argument("--model-dir");p.add_argument("--texts");p.add_argument("--llm-endpoint");p.add_argument("--llm-model")
     p.add_argument("--deepseek-mode",choices=["fast","deep"],default="fast");p.add_argument("--interpret",action="store_true",help="显式使用DeepSeek云端分析")
+    p.add_argument("--allow-data-mcp",action="store_true",help="允许外部MCP从已配置供应商采集行情并更新工作区")
     p.add_argument("--allow-cloud-mcp",action="store_true",help="授权外部MCP调用产生DeepSeek费用及发送研究证据")
     p.add_argument("--replay-json");p.add_argument("--expressions")
     p.add_argument("--board");p.add_argument("--board-kind",choices=["industry","concept"],default="industry")
@@ -52,7 +53,7 @@ def main():
         from .web import serve
         initial=csv_universe(a.csv,a.basis,a.as_of) if a.csv and a.basis and a.as_of else None
         raw=csv_universe(a.raw_csv,"raw",a.as_of) if a.raw_csv and a.as_of else None
-        w=Workspace(a.workspace or ".alphastock",initial,raw,cne_url=a.cne_url,kronos_checkout=a.kronos_checkout,model_dir=a.model_dir,llm_endpoint=a.llm_endpoint,llm_model=a.llm_model,deepseek_mode=a.deepseek_mode,allow_cloud_mcp=a.allow_cloud_mcp)
+        w=Workspace(a.workspace or ".alphastock",initial,raw,cne_url=a.cne_url,kronos_checkout=a.kronos_checkout,model_dir=a.model_dir,llm_endpoint=a.llm_endpoint,llm_model=a.llm_model,deepseek_mode=a.deepseek_mode,allow_cloud_mcp=a.allow_cloud_mcp,allow_data_mcp=a.allow_data_mcp)
         if a.action=="web":serve(w,a.port);return
         if a.action=="mcp":
             from .mcp import serve as serve_mcp

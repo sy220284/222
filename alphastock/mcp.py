@@ -27,6 +27,7 @@ TOOLS=[
 
 WORKSPACE_TOOLS=[
  {"name":"task-submit","description":"显式启动有时间预算的本地研究任务","inputSchema":_schema({"action":S,"arguments":O,"timeout_seconds":I},["action","arguments"])},
+ {"name":"task-list","description":"分页查看任务状态与错误","inputSchema":_schema({"limit":I,"before":I})},
  {"name":"task-status","description":"读取研究任务进度、结果摘要或结果","inputSchema":_schema({"id":I,"include_result":B},["id"])},
  {"name":"task-cancel","description":"取消指定本地研究任务","inputSchema":_schema({"id":I},["id"])},
  {"name":"task-resume","description":"使用原冻结输入重新运行可恢复的任务","inputSchema":_schema({"id":I},["id"])},
@@ -59,6 +60,36 @@ WORKSPACE_TOOLS=[
  {"name":"history","description":"研究历史分页","inputSchema":_schema({"limit":I,"before":I})},
  {"name":"run-detail","description":"读取指定研究记录","inputSchema":_schema({"id":I},["id"])}
 ]
+READ_TOOLS=[
+ {"name":"historical-universe","description":"指定日期的历史指数成分与覆盖证据","inputSchema":_schema({"provider":S,"index":S,"dates":{"type":"array","items":S},"expected_count":I},["provider","index","dates"])},
+ {"name":"trading-calendar","description":"历史交易日历","inputSchema":_schema({"start":S,"as_of":S},["start","as_of"])},
+ {"name":"data-coverage","description":"核对历史证券名录和盘后包覆盖","inputSchema":_schema({"as_of":S,"refresh":B},["as_of"])},
+ {"name":"historical-roster","description":"指定日期证券名录","inputSchema":_schema({"as_of":S,"refresh":B},["as_of"])},
+ {"name":"security-basic","description":"查询证券上市退市资料","inputSchema":_schema({"ticker":S},["ticker"])},
+ {"name":"bse-listing","description":"北交所当前上市名录","inputSchema":_schema({})},
+ {"name":"tencent-quotes","description":"指定证券实时行情","inputSchema":_schema({"tickers":{"type":"array","items":S}},["tickers"])},
+ {"name":"minute-snapshot","description":"近期分钟行情","inputSchema":_schema({"ticker":S,"period":S,"count":I},["ticker"])},
+ {"name":"lake-dataset","description":"配置好的 CNEquity 历史专项证据","inputSchema":_schema({"dataset":S,"tickers":{"type":"array","items":S},"start":S,"as_of":S},["dataset","tickers","start","as_of"])},
+ {"name":"fundamentals","description":"配置好的 CNEquity 严格时点财务","inputSchema":_schema({"ticker":S,"as_of":S},["ticker","as_of"])},
+ {"name":"sina-flow","description":"独立新浪资金流","inputSchema":_schema({"ticker":S,"start":S,"as_of":S},["ticker","start","as_of"])},
+ {"name":"sector-rotation","description":"指定行业指数历史轮动","inputSchema":_schema({"tickers":{"type":"array","items":S},"start":S,"as_of":S},["start","as_of"])},
+ {"name":"members","description":"行业或概念成员","inputSchema":_schema({"board":S,"kind":S},["board"])},
+ *[{"name":n,"description":d,"inputSchema":_schema({})} for n,d in [("quotes","市场行情"),("sectors","行业行情"),("concepts","概念题材"),("breadth","市场宽度")]],
+ *[{"name":n,"description":d,"inputSchema":_schema({"ticker":S,"start":S,"as_of":S},["ticker","start","as_of"])} for n,d in [("chip","筹码历史"),("dragon-tiger","龙虎榜"),("announcements","公告"),("news","新闻")]],
+ {"name":"event-study","description":"指定日期事件研究","inputSchema":_schema({"ticker":S,"benchmark":S,"as_of":S,"basis":S,"events":OBJ_LIST},["ticker","benchmark","events"])},
+ {"name":"factor-research","description":"确定性因子表达式样本外验证","inputSchema":_schema({"expressions":{"type":"array","items":S},"horizon":I,"train_end":S,"test_end":S,"basis":S},["expressions","horizon","train_end","test_end"])},
+ {"name":"factor-lab","description":"冻结分段的自动因子候选研究","inputSchema":_schema({"train_end":S,"selection_end":S,"test_end":S,"horizon":I,"budget":I,"membership_run_id":I,"coverage_min":{"type":"number"},"top_k":I,"basis":S},["train_end","selection_end","test_end"])},
+ {"name":"minute-replay","description":"已提供委托的分钟研究回放","inputSchema":_schema({"bars":OBJ_LIST,"orders":OBJ_LIST,"actions":O,"parameters":O},["bars","orders"])},
+ {"name":"alphasift","description":"原生 AlphaSift 选股工具","inputSchema":_schema({"strategy":S,"limit":I})},
+ {"name":"vibe","description":"已审查的 Vibe 只读工具","inputSchema":_schema({"tool":S,"arguments":O},["tool"])}
+]
+DATA_TOOLS=[
+ {"name":"fetch_daily","description":"使用启动时已配置的供应商采集并激活明确覆盖的行情","inputSchema":_schema({"ticker":S,"provider":S,"start":S,"as_of":S,"basis":S,"refresh":B},["ticker","provider","start","as_of","basis"])},
+ {"name":"fetch_index","description":"采集指定指数基准","inputSchema":_schema({"ticker":S,"provider":S,"start":S,"as_of":S},["ticker","start","as_of"])},
+ {"name":"fetch_execution_pair","description":"从启动配置的 CNEquity 读取原始价及复权成交对照","inputSchema":_schema({"ticker":S,"start":S,"as_of":S},["ticker","start","as_of"])},
+ {"name":"sina-adjust","description":"对已有原始价进行明确的新浪复权","inputSchema":_schema({"ticker":S,"as_of":S,"basis":S},["ticker","basis"])}
+]
+
 CLOUD_TOOLS=[
  {"name":"deepseek-research","description":"显式使用DeepSeek云端综合研判，发送已有研究证据并产生API费用","inputSchema":_schema({**RESEARCH_FIELDS,"mode":S},["ticker"])},
  {"name":"deepseek-text","description":"显式将输入金融文本发送DeepSeek分类，会产生API费用","inputSchema":_schema({"texts":{"type":"array","items":S},"mode":S},["texts"])}
@@ -78,7 +109,8 @@ def dispatch(workbench,req):
     if "id" not in req: return None
     response={"jsonrpc":"2.0","id":req["id"]}
     method=req.get("method");params=req.get("params",{})
-    available=TOOLS+WORKSPACE_TOOLS if hasattr(workbench,"workbench") else TOOLS
+    available=TOOLS+WORKSPACE_TOOLS+READ_TOOLS if hasattr(workbench,"workbench") else TOOLS
+    if hasattr(workbench,"workbench") and getattr(workbench,"allow_data_mcp",False):available=available+DATA_TOOLS
     if hasattr(workbench,"workbench") and getattr(workbench,"allow_cloud_mcp",False):available=available+CLOUD_TOOLS
     try:
         if not isinstance(params,dict):raise ValueError("参数必须为对象")

@@ -9,10 +9,13 @@ from tempfile import TemporaryDirectory
 from threading import Thread
 from time import sleep, time
 
-from . import evidence, journal
+from . import evidence, journal, series_store
 from .provenance import loads, runtime_identity
 
-ALLOWED = {"walkforward", "portfolio-backtest", "minute-strategy", "factor-research"}
+ALLOWED = {"walkforward", "portfolio-backtest", "minute-strategy", "minute-replay",
+           "factor-research", "factor-lab", "screen", "wave-validation", "wave-calibration",
+           "analyze", "technical", "forecast", "portfolio", "backtest", "event-study"}
+SINGLE = {"walkforward","wave-validation","wave-calibration","analyze","technical","forecast","backtest","event-study"}
 MAX_INPUT = 24_000_000
 MAX_OUTPUT = 32_000_000
 MAX_FROZEN_SERIES = 128_000_000
@@ -71,6 +74,41 @@ def _enqueue(db, digest, timeout, parent=None):
                          VALUES(?,?,'queued',?,?,?,?)""", (digest, parent, timeout, time() + timeout + 12, now, now)).lastrowid
 
 
+def input_refs(path,action,args):
+    if action in {"minute-strategy","minute-replay"}:
+        return []
+    snap=series_store.snapshot(path)
+    basis=args.get("basis","hfq")
+    if basis not in ("raw","hfq","qfq"):
+        raise ValueError("复权口径无效")
+    if action in SINGLE:
+        names={args.get("ticker"),args.get("benchmark"),args.get("sector")}-{None}
+    elif action=="portfolio-backtest":
+        names=set().union(*(set(v) for v in args["targets"].values()))
+    elif action=="portfolio":
+        names=set(args["weights"])|({args["benchmark"]} if args.get("benchmark") else set())
+    else:
+        names=None
+    if names is not None:
+        if any(not isinstance(t,str) for t in names):raise ValueError("任务证券代码无效")
+        names={t.upper() for t in names}
+    return [{"symbol":t,"basis":b,"digest":item[0]} for (t,b),item in snap.items()
+            if (names is None or t in names) and b in (basis,"raw")]
+
+def listing(path,limit=30,before=None):
+    if type(limit) is not int or not 1<=limit<=100 or (before is not None and (type(before) is not int or before<=0)):
+        raise ValueError("任务列表分页无效")
+    with closing(evidence.connect(path)) as db,db:
+        _expire(db)
+        rows=db.execute("SELECT id FROM research_task"+(" WHERE id<?" if before else "")+" ORDER BY id DESC LIMIT ?",
+                        (before,limit+1) if before else (limit+1,)).fetchall()
+        tasks=[]
+        for (ident,) in rows[:limit]:
+            row=_get(db,ident)
+            row["action"]=evidence.load(db,row["input_digest"])["value"]["action"]
+            tasks.append(row)
+    return {"rows":tasks,"next_before":tasks[-1]["id"] if len(rows)>limit else None}
+
 def submit(path, action, args, timeout=180):
     if not isinstance(action, str) or action not in ALLOWED or not isinstance(args, dict):
         raise ValueError("任务只开放本地滚动回测、组合回测、分钟策略和因子研究")
@@ -79,7 +117,7 @@ def submit(path, action, args, timeout=180):
     if journal.safe_args(args) != args or len(evidence.canonical(args).encode()) > MAX_INPUT:
         raise ValueError("任务参数包含敏感字段或超过24MB")
     with closing(evidence.connect(path)) as db, db:
-        request = journal.begin(db, action, args, include_series=action != "minute-strategy")
+        request = journal.begin(db, action, args, series_refs=input_refs(path,action,args))
         (frozen_bytes,) = db.execute("""
             SELECT COALESCE(sum(CASE WHEN json_extract(item.body, '$.storage')='parquet-v1' THEN json_extract(item.body,'$.payload_bytes') ELSE length(CAST(item.body AS BLOB)) END), 0)
             FROM evidence AS receipt, json_each(receipt.body, '$.value.input_series') AS ref
@@ -188,15 +226,16 @@ def supervise(path, ident):
 
 
 def execute(path, ident, temporary):
-    from .workspace import Workspace, restore
+    from .workspace import Workspace
     with closing(evidence.connect(path)) as db:
         row = _get(db, ident)
         frozen = evidence.load(db, row["input_digest"])["value"]
         if frozen["action"] not in ALLOWED or frozen["runtime"] != runtime_identity():
             raise ValueError("任务操作或冻结运行环境不匹配")
-        series = [restore(evidence.load(db, r["digest"])["value"]) for r in frozen["input_series"]]
-    worker = Workspace(Path(temporary) / "data")
-    worker.save(series)
+        snapshot = series_store.frozen_snapshot(db,frozen["input_series"])
+    # Read immutable source objects in place. No copying full datasets or changing active references.
+    worker = Workspace(Path(path).parent)
+    worker._active_snapshot=snapshot
     result = worker._dispatch(frozen["action"], frozen["arguments"])
     sys.stdout.write(evidence.canonical(result))
 
