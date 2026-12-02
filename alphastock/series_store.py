@@ -86,6 +86,7 @@ def daily_window(path,ticker,basis,start,end,digest=None):
     from datetime import date
     from .domain import symbol
     from . import columnar_lake
+    from .chart_data import LOOKBACK,with_averages
     ticker=symbol(ticker)
     if basis not in ("raw","hfq","qfq"):raise ValueError("复权口径无效")
     start=date.fromisoformat(start);end=date.fromisoformat(end)
@@ -104,15 +105,20 @@ def daily_window(path,ticker,basis,start,end,digest=None):
             info=body["value"]
             if (info["ticker"],info["basis"])!=(ticker,basis) or end>date.fromisoformat(info["as_of"]):
                 raise ValueError("指定证券、口径或区间与快照不符")
-            rows=columnar_lake.window(columnar_lake.root_for(db),digest,body,start,end)
+            rows=columnar_lake.window(columnar_lake.root_for(db),digest,body,start,end,lookback=LOOKBACK)
             storage="parquet-v1"
         else:
             info=evidence.load(db,digest)["value"]
             if (info["ticker"],info["basis"])!=(ticker,basis) or end>date.fromisoformat(info["as_of"]):
                 raise ValueError("指定证券、口径或区间与快照不符")
+            previous=[b for b in info["bars"] if b["day"]<str(start)][-LOOKBACK:]
+            requested=[b for b in info["bars"] if str(start)<=b["day"]<=str(end)]
             rows=[{"trade_date":b["day"],**{k:v for k,v in b.items() if k!="day"}}
-                  for b in info["bars"] if start.isoformat()<=b["day"]<=end.isoformat()]
+                  for b in previous+requested]
             storage="legacy-inline"
+        # Calculate on bounded historical observations before filtering the
+        # visible range; never use later bars or invent pre-warmup averages.
+        rows=[row for row in with_averages(rows) if str(start)<=row["trade_date"]<=str(end)]
         return {"symbol":ticker,"basis":basis,"snapshot_digest":digest,"snapshot_as_of":info["as_of"],
                 "dataset_version":info["dataset_version"],"source":info["source"],"storage":storage,
                 "start":str(start),"end":str(end),"rows":rows,

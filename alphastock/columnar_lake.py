@@ -61,16 +61,23 @@ def read(root,digest,descriptor,loads):
         rows=db.execute("SELECT row_json FROM read_parquet(?) ORDER BY trade_date",[str(path)]).fetchall()
     return {"kind":"series","value":{**descriptor["value"],"bars":[loads(row[0]) for row in rows]}}
 
-def window(root,digest,descriptor,start,end):
-    """Typed range query; callers use the same immutable snapshot digest."""
+def window(root,digest,descriptor,start,end,*,lookback=0):
+    """Read an interval and at most lookback preceding observations for indicators."""
     import duckdb
+    if type(lookback) is not int or not 0<=lookback<=1000:
+        raise ValueError("行情预热范围无效")
     path=_path(root,digest,descriptor["file_sha256"])
     if not path.is_file() or _file_hash(path)!=descriptor["file_sha256"]:
         raise ValueError("Parquet 行情对象缺失或完整性校验失败")
     with closing(duckdb.connect(":memory:",config={"threads":1})) as db:
-        cursor=db.execute("""SELECT trade_date,open,high,low,close,volume,amount,suspended,
-            limit_up,limit_down,opening_volume,unlimited FROM read_parquet(?)
-            WHERE trade_date BETWEEN CAST(? AS DATE) AND CAST(? AS DATE) ORDER BY trade_date""",
-            [str(path),str(start),str(end)])
+        cursor=db.execute("""WITH warmup AS (
+            SELECT * FROM read_parquet(?) WHERE trade_date<CAST(? AS DATE)
+            ORDER BY trade_date DESC LIMIT ?
+            ), requested AS (
+            SELECT * FROM read_parquet(?) WHERE trade_date BETWEEN CAST(? AS DATE) AND CAST(? AS DATE)
+            ), combined AS (SELECT * FROM warmup UNION ALL SELECT * FROM requested)
+            SELECT trade_date,open,high,low,close,volume,amount,suspended,
+            limit_up,limit_down,opening_volume,unlimited FROM combined ORDER BY trade_date""",
+            [str(path),str(start),lookback,str(path),str(start),str(end)])
         keys=[c[0] for c in cursor.description]
         return [{**dict(zip(keys,row,strict=True)),"trade_date":row[0].isoformat()} for row in cursor.fetchall()]
