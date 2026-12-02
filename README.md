@@ -1,7 +1,5 @@
 # AlphaStock AI · 222
 
-**新版目标：Android独立APK + DeepSeek云端分析 + 手机本地计算。** 不需要自行部署服务器或大型模型。见 [技术栈](docs/TECHNOLOGY-STACK.zh-CN.md)、[迁移计划](docs/MOBILE-MIGRATION.zh-CN.md)。当前mobile/core为首批可移植内核，尚未完成APK及真机验收；以下安装命令仅用于旧Python参考实现及回归测试，不是最终手机版的用户安装步骤。
-
 统一 A 股投研工程。当前 **0.1.0 研发版本**，仅用于研究，不是真实下单系统。详见 [完整整合方案](docs/INTEGRATION-PLAN.zh-CN.md) 和 [实施台账](docs/IMPLEMENTATION-STATUS.zh-CN.md)。
 
 ## 安装和使用
