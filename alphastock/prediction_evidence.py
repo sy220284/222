@@ -31,6 +31,8 @@ def archived_predictions(db,series,run_ids,restore):
             if not isinstance(fields.get("distribution"),list) or not fields["distribution"]:
                 raise ValueError("Kronos预测档案缺分布")
             fields["sample_paths"]=len(out.get("paths",[]))
+            from .model_quality import kronos_quality
+            fields["retrospective_quality"]=kronos_quality(fields.get("revisions"))
         elif any(k not in fields for k in ("horizon","lower","upper","reference","model")):
             raise ValueError("预测档案缺价格区间或模型标识")
         facts["prediction_"+str(ident)]={"as_of":series.as_of.isoformat(),"ticker":series.ticker,

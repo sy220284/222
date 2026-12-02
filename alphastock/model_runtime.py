@@ -32,7 +32,8 @@ class KronosRuntime:
     def predict(self,series,future_sessions,paths=10):
         import torch
         with torch.inference_mode():result=kronos_paths(series,future_sessions,self.predictor,paths)
-        return {**result,"revisions":self.revisions}
+        from .model_quality import kronos_quality
+        return {**result,"revisions":self.revisions,"quality":kronos_quality(self.revisions)}
 
 def kronos(series,future_sessions,checkout,paths=10,device="cpu"):
     return KronosRuntime(checkout,device).predict(series,future_sessions,paths)

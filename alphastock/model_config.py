@@ -16,6 +16,9 @@ def _installed(names):
     return found
 
 def status(kronos_checkout=None,model_dir=None):
+    from .model_quality import kronos_quality
+    from .model_runtime import KRONOS_CODE,KRONOS_MODEL,KRONOS_TOKENIZER
+    quality=kronos_quality({"code":KRONOS_CODE,"model":KRONOS_MODEL,"tokenizer":KRONOS_TOKENIZER})
     k,f=paths(kronos_checkout,model_dir)
     def entry(name,tier,packages,**extra):
         deps=_installed(packages)
@@ -24,7 +27,7 @@ def status(kronos_checkout=None,model_dir=None):
         {"model":"DeepSeek","tier":"recommended_cloud","key_configured":key_available(),"modes":{n:v[0] for n,v in MODES.items()},"setup":"DEEPSEEK_API_KEY","live_verified":False},
         entry("Ridge","core_numeric",["scikit-learn"],setup="quant",training="local"),
         entry("LightGBM","core_numeric",["lightgbm","scikit-learn"],setup="quant",training="local"),
-        entry("Kronos-small","optional_specialist",["torch","huggingface-hub","einops","pandas","safetensors","numpy","tqdm"],source_directory_present=bool(k and Path(k).is_dir()),setup="kronos / prepare-kronos",weights_verified=False),
+        entry("Kronos-small","optional_specialist",["torch","huggingface-hub","einops","pandas","safetensors","numpy","tqdm"],source_directory_present=bool(k and Path(k).is_dir()),setup="kronos / prepare-kronos",weights_verified=False,quality=quality),
         entry("FinGPT","optional_research",["torch","transformers","peft"],model_directory_present=bool(f and Path(f).is_dir()),setup="nlp / local weights",weights_verified=False),
         entry("PPO","optional_research",["gymnasium","stable-baselines3"],setup="rl",training="local"),
         entry("Qlib","research_framework",["pyqlib","lightgbm"],setup="qlib",training="local"),
