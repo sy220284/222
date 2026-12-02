@@ -78,6 +78,34 @@ class HistoricalBatch:
             if (s.ticker,s.basis,s.as_of)!=(ticker,basis,end) or s.source!="BaoStock:daily" or s.bars[0].day<start:
                 raise ValueError("行情断点身份、日期或来源不一致")
         return restore(self._get(q,lambda:evidence.series_payload(baostock_series(ticker,basis,start,end,session=self.session)),validate))
+    def roster(self,day):
+        from .p1data import baostock_roster
+        def validate(v):
+            if v["as_of"]!=str(day) or v["source"]!="BaoStock:query_all_stock" or not v["rows"]:
+                raise ValueError("历史名录断点身份错误")
+            names=[symbol(r["symbol"]) for r in v["rows"]]
+            if len(set(names))!=len(names) or any(t.endswith(".BJ") for t in names) or any(type(r["trading"]) is not bool for r in v["rows"]):
+                raise ValueError("历史名录断点重复或状态错误")
+        return self._get({"kind":"roster","day":str(day)},lambda:baostock_roster(day,session=self.session),validate)
+    def package(self,day):
+        from .p1data import daily_package
+        def validate(v):
+            if v["as_of"]!=str(day) or v["basis"]!="raw" or v["source"]!="TDX daily package via a-stock-data" or not v["rows"]:
+                raise ValueError("盘后包断点身份错误")
+            names=[symbol(r["symbol"]) for r in v["rows"]]
+            if len(set(names))!=len(names) or any(r["day"]!=str(day) or r["status"] not in ("priced","missing_ohlc") for r in v["rows"]):
+                raise ValueError("盘后包断点重复或日期错误")
+        return self._get({"kind":"daily_package","day":str(day)},lambda:daily_package(day),validate)
+    def lifecycle(self,ticker):
+        from .p1data import security_basic
+        ticker=symbol(ticker)
+        def validate(v):
+            if v["symbol"]!=ticker or v["source"]!="BaoStock:query_stock_basic":
+                raise ValueError("证券生命周期断点身份错误")
+            ipo=date.fromisoformat(v["list_date"])
+            if v["delist_date"] and date.fromisoformat(v["delist_date"])<ipo:
+                raise ValueError("上市退市时间冲突")
+        return self._get({"kind":"lifecycle","ticker":ticker},lambda:security_basic(ticker,session=self.session),validate)
     def count(self):
         with closing(evidence.connect(self.path)) as db:
             return db.execute("SELECT COUNT(*) FROM batch_items").fetchone()[0]

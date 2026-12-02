@@ -120,44 +120,31 @@ def daily_package(day,upstream=None):
     return {"as_of":str(day),"basis":"raw","source":"TDX daily package via a-stock-data","revision":REVISION,
             "market_counts":counts,"rows":rows,"scope":"provider_package_code_ranges","warning":"号段过滤不等于经过历史证券名录确认的完整上市股票池"}
 
-def baostock_roster(day,bs=None):
+def baostock_roster(day,bs=None,*,session=None):
+    from .baostock_session import session_scope
     _completed(day)
-    if bs is None:import baostock as bs
-    session=bs.login()
-    if session.error_code!="0":raise RuntimeError(session.error_msg)
-    try:
-        rs=bs.query_all_stock(day=str(day))
-        if rs.error_code!="0":raise RuntimeError(rs.error_msg)
-        rows=[];seen=set()
-        while rs.next():
-            r=dict(zip(rs.fields,rs.get_row_data(),strict=True))
-            ex,c=r["code"].split(".");t=symbol(c+"."+ex.upper())
-            if not _stock_code(t):continue
-            if t in seen or r["tradeStatus"] not in ("0","1"):raise ValueError("历史证券名录重复或状态无效")
-            seen.add(t);rows.append({"symbol":t,"name":r["code_name"],"trading":r["tradeStatus"]=="1"})
-        if rs.error_code!="0":raise RuntimeError(rs.error_msg)
-        if not rows:raise ValueError("历史名录为空，无法证明覆盖")
-        return {"as_of":str(day),"source":"BaoStock:query_all_stock","rows":rows,"scope":"SH/SZ vendor historical roster","bj_supported":False}
-    finally:bs.logout()
+    with session_scope(session,bs) as active:
+        records=active.rows("query_all_stock",day=str(day))
+    rows=[];seen=set()
+    for r in records:
+        ex,c=r["code"].split(".");t=symbol(c+"."+ex.upper())
+        if not _stock_code(t) or ex not in ("sh","sz"):continue
+        if t in seen or r["tradeStatus"] not in ("0","1"):raise ValueError("历史证券名录重复或状态无效")
+        seen.add(t);rows.append({"symbol":t,"name":r["code_name"],"trading":r["tradeStatus"]=="1"})
+    if not rows:raise ValueError("历史名录为空，无法证明覆盖")
+    return {"as_of":str(day),"source":"BaoStock:query_all_stock","rows":rows,"scope":"SH/SZ vendor historical roster","bj_supported":False}
 
-def security_basic(ticker,bs=None):
+def security_basic(ticker,bs=None,*,session=None):
+    from .baostock_session import session_scope
     ticker=symbol(ticker)
     if ticker.endswith(".BJ"):raise ValueError("BaoStock证券基本信息不覆盖北交所")
-    if bs is None:import baostock as bs
     code,ex=ticker.split(".");want=ex.lower()+"."+code
-    session=bs.login()
-    if session.error_code!="0":raise RuntimeError(session.error_msg)
-    try:
-        rs=bs.query_stock_basic(code=want)
-        if rs.error_code!="0":raise RuntimeError(rs.error_msg)
-        rows=[]
-        while rs.next():rows.append(dict(zip(rs.fields,rs.get_row_data(),strict=True)))
-        if rs.error_code!="0":raise RuntimeError(rs.error_msg)
-        if len(rows)!=1 or rows[0]["code"]!=want:raise ValueError("证券身份缺失或不一致")
-        r=rows[0]
-        return {"symbol":ticker,"name":r["code_name"],"list_date":r["ipoDate"],"delist_date":r["outDate"] or None,"status":r["status"],
-                "observed_at":datetime.now(timezone.utc).isoformat(),"source":"BaoStock:query_stock_basic","scope":"observed_security_lifecycle"}
-    finally:bs.logout()
+    with session_scope(session,bs) as active:
+        rows=active.rows("query_stock_basic",code=want)
+    if len(rows)!=1 or rows[0]["code"]!=want:raise ValueError("证券身份缺失或不一致")
+    r=rows[0]
+    return {"symbol":ticker,"name":r["code_name"],"list_date":r["ipoDate"],"delist_date":r["outDate"] or None,"status":r["status"],
+            "observed_at":datetime.now(timezone.utc).isoformat(),"source":"BaoStock:query_stock_basic","scope":"observed_security_lifecycle"}
 
 def coverage(roster,package):
     if roster["as_of"]!=package["as_of"]:raise ValueError("覆盖对比日期必须一致")
