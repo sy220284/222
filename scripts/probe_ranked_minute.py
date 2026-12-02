@@ -98,7 +98,37 @@ def main():
     if (len(selected) != 1 or len(rejected) != 1
             or selected[0]["rank_value"] < rejected[0]["rank_value"]):
         raise ValueError("真实行情同分钟排名未选取最高分候选")
+    # Preserve the original 960-minute baseline; add independent actual daily
+    # history and a fixed, causal condition to the same minute dataset.
+    from alphastock.historical_batch import HistoricalBatch
+    from alphastock.evidence import series_payload
+    from alphastock.daily_signals import evaluate
+    from datetime import date
+    begin=date(2024,3,1);last=DAYS[-1]
+    manifest={"source":"BaoStock","start":str(begin),"end":str(last),"tickers":list(FILES),"version":"p6-minute-daily-gate-v1"}
+    with HistoricalBatch(args.checkpoint/"daily-gate",manifest,log=lambda x:print(x,flush=True)) as batch:
+        calendar=batch.calendar(begin,last)
+        sessions=calendar["sessions"]
+        prior=date.fromisoformat(sessions[sessions.index(str(last))-1])
+        histories=[batch.series(t,"hfq",begin,prior) for t in FILES]
+    history={"sessions":sessions,"series":[series_payload(s) for s in histories],"calendar_source":calendar["source"]}
+    condition=[{"left":"close","op":">","right":"field:close","rightDays":1}]
+    gate_payload={**payload,"strategy":{**STRATEGY,"buy_daily_conditions":condition},"daily_history":history}
+    gated=workspace.dispatch("minute-strategy",gate_payload)
+    gate_reply=dispatch(workspace,{"id":2,"method":"tools/call","params":{"name":"minute-strategy","arguments":gate_payload}})["result"]
+    if gate_reply["isError"] or json.loads(gate_reply["content"][0]["text"])["evidence_digest"]!=gated["evidence_digest"]:
+        raise ValueError("真实日线分钟组合的工作区与MCP摘要不一致")
+    expected={(r["symbol"],r["day"]):r["target"] for r in evaluate(histories,condition)["rows"]}
+    if len(gated["daily_filter"])!=len(FILES)*len(DAYS) or any(
+        r["matched"] is None or r["matched"]!=expected[(r["symbol"],r["daily_as_of"])]
+        or r["daily_as_of"]>=r["trade_date"] for r in gated["daily_filter"]):
+        raise ValueError("真实日线筛选前一交易日口径不一致")
+    allowed={(r["symbol"],r["trade_date"]) for r in gated["daily_filter"] if r["matched"]}
+    if any((s["symbol"],s["known_at"][:10]) not in allowed for s in gated["signals"] if s["side"]=="buy"):
+        raise ValueError("真实分钟入场绕过日线条件")
     result = {
+        "daily_filter":gated["daily_filter"],"daily_filtered_signals":gated["signals"],
+        "daily_filtered_orders":gated["orders"],"daily_filtered_digest":gated["evidence_digest"],
         "coverage": coverage, "screening": Counter(r["status"] for r in mcp["screening"]),
         "signals": mcp["signals"], "orders": mcp["orders"], "fills": mcp["fills"],
         "evidence_digest": mcp["evidence_digest"], "limit_source": "ordinary_rule_inferred",

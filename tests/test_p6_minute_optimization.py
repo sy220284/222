@@ -53,3 +53,29 @@ class TestMinuteOptimization(unittest.TestCase):
             optimize({**p,"bars":[p["bars"][0],*p["bars"][:-1]]})
         with self.assertRaisesRegex(ValueError,"重复"):
             optimize({**p,"optimization":{**p["optimization"],"candidates":[p["strategy"]]*2}})
+
+    def test_daily_gate_training_inputs_exclude_same_day_and_future_daily_bars(self):
+        from datetime import date
+        from alphastock.domain import Series,Bar
+        from alphastock.evidence import series_payload
+        p=self.payload()
+        dates=[date.fromisoformat(d) for d in ("2024-03-25",*p["optimization"]["sessions"])]
+        def history(prices):
+            s=Series("000001.SZ","hfq",dates[-1],"fixture",
+                tuple(Bar(d,x,x,x,x,10000,False) for d,x in zip(dates,prices)))
+            return {"calendar_source":"fixture","sessions":list(map(str,dates)),"series":[series_payload(s)]}
+        gated={**p["optimization"]["candidates"][1],
+               "buy_daily_conditions":[{"left":"close","op":">","right":1}]}
+        p["optimization"]["candidates"]=[gated]
+        p["daily_history"]=history([10,11,12,13,14])
+        out=run(p)
+        self.assertEqual(out["final_holdout"]["strategy"]["daily_filter"][0]["daily_as_of"],"2024-03-28")
+        self.assertNotIn("daily_filter",out["final_holdout"]["baseline"])
+        changed={**p,"daily_history":history([10,11,12,.5,999])}
+        other=run(changed)
+        self.assertEqual(out["folds"],other["folds"])
+        for key in ("selection","train_input_digest","selected_candidate"):
+            self.assertEqual(out["final_holdout"][key],other["final_holdout"][key])
+        self.assertNotEqual(out["final_holdout"]["test_input_digest"],other["final_holdout"]["test_input_digest"])
+        self.assertFalse(other["final_holdout"]["strategy"]["daily_filter"][0]["matched"])
+        self.assertFalse(other["final_holdout"]["strategy"]["signals"])
