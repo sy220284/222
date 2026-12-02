@@ -44,3 +44,28 @@ class TestTaskManifest(unittest.TestCase):
             action=next(t for t in tools_for(w) if t["name"]=="task-submit")
             self.assertEqual(set(action["inputSchema"]["properties"]["action"]["enum"]),
                              {t["name"] for t in task_tools()})
+
+    def test_scope_tracks_real_price_and_benchmark_dependencies(self):
+        from dataclasses import replace
+        from alphastock import series_store
+        with tempfile.TemporaryDirectory() as root:
+            w=Workspace(root)
+            a=sample("600519.SH","hfq");b=sample("000001.SZ","hfq")
+            idx=replace(sample("000001.SH","raw"),asset_type="index")
+            other=replace(sample("399001.SZ","raw"),asset_type="index")
+            w.save([a,b,replace(a,basis="raw"),replace(b,basis="raw"),idx,other])
+            def refs(action,args):
+                return {(x["symbol"],x["basis"]) for x in research_job.input_refs(w.path,action,args)}
+            self.assertEqual(refs("factor-research",{}),{(a.ticker,"hfq"),(b.ticker,"hfq")})
+            self.assertEqual(refs("screen",{}),{(a.ticker,"hfq"),(b.ticker,"hfq")})
+            self.assertEqual(refs("analyze",{"ticker":a.ticker,"benchmark":idx.ticker}),
+                             {(a.ticker,"hfq"),(idx.ticker,"raw")})
+            self.assertEqual(refs("technical",{"ticker":a.ticker}),{(a.ticker,"hfq"),(a.ticker,"raw")})
+            self.assertEqual(refs("portfolio-backtest",{"targets":{"2024-01-01":{b.ticker:.5}}}),
+                             {(b.ticker,"hfq"),(b.ticker,"raw")})
+            self.assertEqual(refs("minute-replay",{}),set())
+            result=w.dispatch("analyze",{"ticker":a.ticker,"benchmark":idx.ticker})
+            self.assertEqual(result["symbol"],a.ticker)
+            self.assertEqual(result["relative_strength"]["benchmark"],idx.ticker)
+            req=w.dispatch("run-detail",{"id":result["run_id"]})["request"]
+            self.assertEqual({(x["symbol"],x["basis"]) for x in req["input_series"]},refs("analyze",{"ticker":a.ticker,"benchmark":idx.ticker}))

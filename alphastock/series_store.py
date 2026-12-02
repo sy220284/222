@@ -154,8 +154,15 @@ def select_snapshot(snap,action,args):
         if any(not isinstance(t,str) for t in names):
             raise ValueError("研究证券代码无效")
         names={t.upper() for t in names}
-    return {key:item for key,item in snap.items()
-            if (names is None or key[0] in names) and key[1] in (basis,"raw")}
+    # Adjusted stock data is sufficient for screen/factor and most single
+    # security studies. Raw prices are necessary only for price-pair studies
+    # and explicit index benchmarks, never the unrelated entire raw universe.
+    raw_pairs=action in {"technical","backtest","walkforward","portfolio-backtest"}
+    benchmarks={v.upper() for v in (args.get("benchmark"),args.get("sector")) if isinstance(v,str)}
+    return {key:item for key,item in snap.items() if
+            (item[1]["asset_type"]=="stock" and (names is None or key[0] in names)
+             and (key[1]==basis or (raw_pairs and key[1]=="raw")))
+            or (item[1]["asset_type"]=="index" and key[0] in benchmarks and key[1]=="raw")}
 
 def references(snap):
     return [{"symbol":t,"basis":b,"digest":item[0]} for (t,b),item in snap.items()]
