@@ -177,12 +177,16 @@ class Workspace:
                                 return data_cache.fetch(db,{"provider":"tdx-package","day":str(day)},lambda:p1data.daily_package(day),refresh=a.get("refresh",False))["value"]
                             s,_=p1data.package_series(ticker,start,end,sessions,one)
                         else:raise ValueError("未知行情源")
-                        return {"series":evidence.series_payload(s),"coverage":p1data.series_coverage(s,start,end,sessions)}
+                        return {"series_digest":evidence.store(db,"series",evidence.series_payload(s)),"coverage":p1data.series_coverage(s,start,end,sessions)}
                     cached=data_cache.fetch(db,query,load_daily,refresh=a.get("refresh",False))
                 complete=cached["value"]["coverage"]["status"]=="complete_calendar_coverage"
                 # Keep partial source snapshots as evidence but don't overwrite
                 # the active research series with an unexplained gap.
-                catalog=self.save([restore(cached["value"]["series"])]) if complete else self.catalog()
+                if complete:
+                    with closing(evidence.connect(self.path)) as db:
+                        payload=evidence.load(db,cached["value"]["series_digest"])["value"]
+                    catalog=self.save([restore(payload)])
+                else:catalog=self.catalog()
                 return {"catalog":catalog,"coverage":cached["value"]["coverage"],"activated":complete,
                         "status":"available" if complete else "partial_not_activated",
                         "cache_hit":cached["cache_hit"],"fetched_at":cached["fetched_at"],"input_digest":cached["digest"]}

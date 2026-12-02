@@ -79,7 +79,7 @@ def verify(wheel, real):
         suffix = ".exe" if os.name == "nt" else ""
         python = bin_dir / ("python" + suffix)
         cli = bin_dir / ("alphastock" + suffix)
-        subprocess.run([str(python), "-m", "pip", "install", "--no-index", "--no-deps", str(wheel)],
+        subprocess.run([str(python), "-m", "pip", "install", "--no-index", "--find-links", str(wheel.parent), str(wheel)],
                        cwd=root, env=env, check=True, stdout=subprocess.DEVNULL)
         subprocess.run([str(python), "-m", "pip", "check"], cwd=root, env=env,
                        check=True, stdout=subprocess.DEVNULL)

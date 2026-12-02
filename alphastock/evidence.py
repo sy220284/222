@@ -3,6 +3,7 @@ import hashlib,json,sqlite3
 from datetime import datetime,timezone
 from dataclasses import asdict
 from .provenance import CONTRACT_VERSION,loads
+from . import columnar_lake
 
 def canonical(value):
     return json.dumps(value,sort_keys=True,separators=(",",":"),ensure_ascii=False,allow_nan=False)
@@ -25,13 +26,33 @@ def connect(path):
 def store(db,kind,value):
     body=canonical({"kind":kind,"value":value})
     digest=hashlib.sha256(body.encode()).hexdigest()
+    existing=db.execute("SELECT 1 FROM evidence WHERE digest=?",(digest,)).fetchone()
+    if existing:
+        if canonical(load(db,digest))!=body:
+            raise ValueError("证据哈希与存储内容冲突")
+        return digest
+    root=columnar_lake.root_for(db)
+    stored=canonical(columnar_lake.publish(root,digest,value,canonical)) if kind=="series" and root is not None else body
     with db:
-        db.execute("INSERT INTO evidence VALUES(?,?,?,?) ON CONFLICT(digest) DO NOTHING",(digest,kind,datetime.now(timezone.utc).isoformat(),body))
-        if db.execute("SELECT kind,body FROM evidence WHERE digest=?",(digest,)).fetchone()!=(kind,body):raise ValueError("证据哈希与存储内容冲突")
+        inserted=db.execute("INSERT INTO evidence VALUES(?,?,?,?) ON CONFLICT(digest) DO NOTHING",(digest,kind,datetime.now(timezone.utc).isoformat(),stored))
+    if not inserted.rowcount and canonical(load(db,digest))!=body:
+        raise ValueError("证据哈希与存储内容冲突")
     return digest
 
 def load(db,digest):
-    row=db.execute("SELECT body FROM evidence WHERE digest=?",(digest,)).fetchone()
-    if row is None: raise KeyError("证据不存在")
-    if hashlib.sha256(row[0].encode()).hexdigest()!=digest: raise ValueError("证据完整性校验失败")
-    return loads(row[0])
+    row=db.execute("SELECT kind,body FROM evidence WHERE digest=?",(digest,)).fetchone()
+    if row is None:
+        raise KeyError("证据不存在")
+    if row[0]=="series":
+        stored=loads(row[1])
+        if stored.get("storage")=="parquet-v1":
+            root=columnar_lake.root_for(db)
+            if root is None:
+                raise ValueError("Parquet 证据需要持久工作区")
+            result=columnar_lake.read(root,digest,stored,loads)
+            if hashlib.sha256(canonical(result).encode()).hexdigest()!=digest:
+                raise ValueError("证据完整性校验失败")
+            return result
+    if hashlib.sha256(row[1].encode()).hexdigest()!=digest:
+        raise ValueError("证据完整性校验失败")
+    return loads(row[1])

@@ -81,7 +81,7 @@ def submit(path, action, args, timeout=180):
     with closing(evidence.connect(path)) as db, db:
         request = journal.begin(db, action, args, include_series=action != "minute-strategy")
         (frozen_bytes,) = db.execute("""
-            SELECT COALESCE(sum(length(CAST(item.body AS BLOB))), 0)
+            SELECT COALESCE(sum(CASE WHEN json_extract(item.body, '$.storage')='parquet-v1' THEN json_extract(item.body,'$.payload_bytes') ELSE length(CAST(item.body AS BLOB)) END), 0)
             FROM evidence AS receipt, json_each(receipt.body, '$.value.input_series') AS ref
             JOIN evidence AS item ON item.digest=json_extract(ref.value, '$.digest')
             WHERE receipt.digest=?

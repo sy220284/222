@@ -26,9 +26,9 @@ jobs:
       - name: 验证独立安装制品
         shell: bash
         run: |
-          python -m pip wheel --no-deps -w "$RUNNER_TEMP/wheels" .
+          python -m pip wheel -w "$RUNNER_TEMP/wheels" .
           python -m venv "$RUNNER_TEMP/alpha-clean"
-          "$RUNNER_TEMP/alpha-clean/bin/python" -m pip install --no-index --no-deps "$RUNNER_TEMP"/wheels/alphastock_222-*.whl
+          "$RUNNER_TEMP/alpha-clean/bin/python" -m pip install --no-index --find-links "$RUNNER_TEMP/wheels" "$RUNNER_TEMP"/wheels/alphastock_222-*.whl
           cd "$RUNNER_TEMP"
           "$RUNNER_TEMP/alpha-clean/bin/alphastock" runtime-info
           "$RUNNER_TEMP/alpha-clean/bin/python" -c "from importlib.resources import files; assert files('alphastock').joinpath('static','index.html').is_file()"

@@ -14,6 +14,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: python -m pip install -e '.[quant,data]'
+      - run: python -m pip install -e '.[quant,data,intraday]'
       - run: python -c "import akshare as ak; assert ak.__version__ == '1.20.70'; assert callable(ak.stock_zh_a_hist_em); assert callable(ak.stock_fund_flow_individual_hist_em)"
       - run: python -m unittest discover -s tests -v
