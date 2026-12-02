@@ -57,7 +57,8 @@ class WorkflowTests(unittest.TestCase):
             macro = mcp_call(self.w, "macro-data", {**args, "kind": "lpr"})
         with patch("alphastock.upstream_research.corporate", return_value={**evidence, "symbol": TICKER}):
             corporate = mcp_call(self.w, "corporate-events", {**args, "ticker": TICKER, "kind": "lockup"})
-        query = {"ticker": TICKER, "as_of": self.as_of, "evidence_run_ids": [macro["run_id"], corporate["run_id"]]}
+        query = {"ticker": TICKER, "as_of": self.as_of, "basis": "hfq",
+                 "evidence_run_ids": [macro["run_id"], corporate["run_id"]]}
         agent = mcp_call(self.w, "research", query)
         with ThreadingHTTPServer(("127.0.0.1", 0), make_handler(self.w)) as server:
             thread = Thread(target=server.serve_forever)

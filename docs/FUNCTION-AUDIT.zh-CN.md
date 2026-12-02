@@ -66,6 +66,8 @@
 - 先查询公司事件或宏观数据，再将返回的 `run_id` 填入综合研判的 `evidence_run_ids`。同截至日、同证券的公司事件和同截至日的宏观结果可引用，归档保留完整来源、版本、质量和行数据。历史回填资料只参与回顾。调用 `research` 可在本地完成，显式调用 `deepseek-research` 沿用云端权限。
 - `minute-strategy` 固定复用 tick-stock-panel MIT 工作台分时特征源码。以开盘起连续一分钟证据计算累计 VWAP，上下穿信号生成委托，从信号结束后开始的区间模拟执行。分钟请求可通过桌面工作台、MCP 或 `alphastock workspace-action --workspace WORKDIR --tool minute-strategy --arguments-file INPUT.json` 提交。策略报告并列列出信号、委托、成交和拒单；见 P6 台账。
 
+实源复验：东方财富 IPO 查询返回 100 条，STDIO MCP 另查询并归档 20 条。以 2026-11-30 为截至日，MCP 对宁德时代的 124 根真实原始日线、4 条机构调研结果和 5 条 LPR 记录生成同截至日研判档案，摘要 `b99fa3b71523721efa0fb2bbdf38b0df7004a924055e958cf4e212f45d515cb2`。本地全量测试 169 项，其中 163 项通过、6 项可选模型或数据依赖跳过。
+
 88638fdd 验证：公司事件/宏观17/17（[实源](https://github.com/sy220284/222/actions/runs/46815102570)）、[P2双筹码实源](https://github.com/sy220284/222/actions/runs/46815102568)通过。
 
 P4原生财务与产业事件：固定Vibe-Research@bc2923981ea675d8310e59f2f0f07f1973fac7e9，移植calc七文件及24个原生函数（公式计算保留，修改包导入），接入 valuation-calc；财务摘要按上游字段及缺失矩阵与BaoStock披露日期交集，复用原生单季/TTM/同比/环比；移植卡口标题分类器、否定、新动作、去重和原始分类表，接入 industry-events，挂入综合研究可选来源。实际验收以新CI为准；商誉、应收、真实供销图和原始历史版本仍开放；TradingAgents-CN专有核心不复制，使用MIT上游等价能力补充。

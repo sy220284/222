@@ -10,7 +10,7 @@ I={"type":"integer"}
 B={"type":"boolean"}
 O={"type":"object"}
 OBJ_LIST={"type":"array","items":O}
-RESEARCH_FIELDS={"ticker":S,"as_of":S,"benchmark":S,"sector":S,"start":S,
+RESEARCH_FIELDS={"ticker":S,"as_of":S,"basis":S,"benchmark":S,"sector":S,"start":S,
                  "sources":{"type":"array","items":S},
                  "prediction_run_ids":{"type":"array","items":I},
                  "evidence_run_ids":{"type":"array","items":I}}
