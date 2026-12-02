@@ -42,7 +42,7 @@ def corporate_events(payload,ticker,start,end,provider="CNEquity"):
                 if listing is not None and listing!=d:raise ValueError("同日送转分批上市需进一步结算证据")
                 listing=d;sources.append(listing_source)
             else:raise ValueError("未支持的公司行动："+ticker+" "+str(day)+" "+str(kind))
-        events.append(CorporateAction(day,cash,float(1+extra),provider+":",".join(sorted(set(sources))),payment,listing))
+        events.append(CorporateAction(day,cash,float(1+extra),provider+":"+",".join(sorted(set(sources))),payment,listing))
     return events
 
 def check_action_coverage(raw,adjusted,events):
