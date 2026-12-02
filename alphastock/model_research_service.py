@@ -53,7 +53,7 @@ def execute(workspace,name,args):
     elif name in ("research","deepseek-research"):
         from .research import archived_data,build,synthesize,synthesize_deepseek
         selected=a.get("sources",[])
-        allowed={"flows","sina-flow","chip","chip-model","dragon-tiger","announcements","news","fundamentals","financial-reconstruction","financial-analysis","industry-events","industry-chain","historical-industry"}
+        allowed={"flows","sina-flow","chip","chip-model","dragon-tiger","announcements","news","fundamentals","financial-reconstruction","financial-analysis","financial-risk","industry-events","industry-chain","historical-industry"}
         if not isinstance(selected,list) or any(x not in allowed for x in selected):raise ValueError("研究证据来源无效")
         s=w._get(a["ticker"],a.get("as_of"));failures={}
         from .prediction_evidence import archived_predictions

@@ -37,6 +37,7 @@ WORKSPACE_TOOLS=[
  {"name":"portfolio-review","description":"基于已归档的组合或分钟回测对照持仓、权益及逐证券盈亏，提供 id 或 task_id","inputSchema":_schema({"id":I,"task_id":I})},
  {"name":"prediction-review","description":"按模型、周期及口径归因预测方向、区间误差并对照持平基准","inputSchema":_schema({"limit":I})},
  {"name":"valuation-calc","description":"Vibe-Research原生估值与财务公式（function与arguments）；包括PE、PEG、TTM、财报反应、技术指标、筹码","inputSchema":_schema({"function":S,"arguments":{"type":"object"}},["function","arguments"])},
+ {"name":"financial-risk","description":"财报商誉、应收账款、负债、现金流与杜邦风险研究，独立核对披露日","inputSchema":_schema({"ticker":S,"as_of":S,"period":S},["ticker","as_of"])},
  {"name":"financial-analysis","description":"真实累计财务、单季、TTM、同比和环比，独立核对披露日期","inputSchema":_schema({"ticker":S,"as_of":S,"years":I},["ticker","as_of"])},
  {"name":"industry-events","description":"上游产业卡口事件识别，保留公告、新闻来源与原始证据","inputSchema":_schema({"ticker":S,"start":S,"as_of":S},["ticker","start","as_of"])},
  {"name":"corporate-events","description":"上游公司事件与资金专项，机构调研可展开明细","inputSchema":_schema({"ticker":S,"start":S,"as_of":S,"kind":S,"detail":B},["ticker","start","as_of","kind"])},

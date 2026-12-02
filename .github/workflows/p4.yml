@@ -3,6 +3,8 @@ on:
   push:
     branches: [integration/alphastock-core]
     paths:
+      - 'alphastock/financial_risk.py'
+      - 'alphastock/fundamental_service.py'
       - 'alphastock/p4market.py'
       - 'alphastock/p4_ths.py'
       - 'alphastock/marketdata.py'
@@ -30,7 +32,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        area: [financial, industry, historical-industry, sina-flow, announcements, news, dragon-tiger, rotation]
+        area: [financial, financial-risk, industry, historical-industry, sina-flow, announcements, news, dragon-tiger, rotation]
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:

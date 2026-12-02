@@ -14,6 +14,7 @@ SECTIONS={
     "cached_data":("rows",),
     "financial-reconstruction":("rows",),
     "financial-analysis":("evidence",),
+    "financial-risk":("rows","raw_ratio_evidence"),
     "fundamentals":("rows",),
     "corporate-events":("rows",),
     "macro-data":("rows",),

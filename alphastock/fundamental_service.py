@@ -1,7 +1,7 @@
 """Fundamental, industry and macro research providers."""
 from datetime import date,timedelta
 
-ACTIONS=frozenset(["corporate-events","macro-data","ipo-calendar","valuation-calc","financial-analysis","industry-events","financial-reconstruction","sina-flow","industry-chain","historical-industry","sector-rotation","rotation"])
+ACTIONS=frozenset(["corporate-events","macro-data","ipo-calendar","valuation-calc","financial-analysis","financial-risk","industry-events","financial-reconstruction","sina-flow","industry-chain","historical-industry","sector-rotation","rotation"])
 
 def execute(workspace,name,args):
     if name not in ACTIONS:raise ValueError("未知领域操作")
@@ -20,6 +20,9 @@ def execute(workspace,name,args):
     if name=="financial-analysis":
         from .financial_analysis import financial_analysis
         return financial_analysis(a["ticker"],date.fromisoformat(a["as_of"]),a.get("years",3))
+    if name=="financial-risk":
+        from .financial_risk import financial_risk
+        return financial_risk(a["ticker"],date.fromisoformat(a["as_of"]),a.get("period"))
     if name=="industry-events":
         from .industry_events import industry_events
         return industry_events(a["ticker"],date.fromisoformat(a["start"]),date.fromisoformat(a["as_of"]))

@@ -17,6 +17,24 @@ if area=="financial":
     assert all(v>0 for v in r["coverage"].values())
     assert all(x["published_date"]<=r["as_of"] for x in r["rows"])
     emit({"financial_coverage":r["coverage"],"quality":r["quality"]})
+elif area=="financial-risk":
+    from tempfile import TemporaryDirectory
+    from alphastock.workspace import Workspace
+    # Fixed independent primary evidence, SZSE CATL 2024 annual report pp.114-115,
+    # consolidated balance sheet in thousands of yuan (rounding tolerance 500 CNY).
+    with TemporaryDirectory() as root:
+        w=Workspace(root)
+        r=w.dispatch("financial-risk",{"ticker":"300750.SZ","as_of":"2025-03-31","period":"2024-12-31"})
+        expected={"receivables":64135510000,"goodwill":894757000,"total_assets":786658123000}
+        actual={x["field"]:x["value"] for x in r["rows"] if x["period"]=="2024-12-31"}
+        for key,v in expected.items():
+            if actual[key] is None or abs(actual[key]-v)>500:
+                raise ValueError("独立深交所年报字段对账失败："+key+" "+str(actual[key]))
+        page=w.dispatch("evidence-window",{"digest":r["evidence_digest"],"section":"rows"})
+        assert [x["record"] for x in page["rows"]]==r["rows"]
+        emit({"symbol":r["symbol"],"period":r["period"],"matched":actual,"metrics":r["metrics"],
+              "source_pdf":"https://disc.static.szse.cn/download/disc/disk03/finalpage/2025-03-14/60f3502e-72d6-4b20-9f9f-026c73a57c83.PDF",
+              "pages":[114,115],"evidence_digest":r["evidence_digest"],"pit_is_exact":False})
 elif area=="industry":
     r=segment_graph("600519.SH",date(2025,12,31))
     assert r["edges"] and all(e["published_date"]<=r["as_of"] and e["filing_url"] for e in r["edges"])
