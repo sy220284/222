@@ -37,7 +37,7 @@ def daily_pair(ticker,rows,adjusted,sessions,lifecycle):
                 "raw_provider_digest":digest(rows),"lifecycle_digest":digest(lifecycle),
                 "limitations":["普通交易阶段为明确研究假设；上市时长不证明没有其他交易所临时例外","无实际开盘队列或成交容量证据"]}
 
-def minutes(ticker,rows,daily,days):
+def _minute_inputs(ticker,rows,daily,days):
     ticker=symbol(ticker);code,exchange=ticker.split(".");want=exchange.lower()+"."+code
     daily_map={b.day:b for b in daily.bars}
     if daily.ticker!=ticker or daily.source!=SOURCE or not days or list(days)!=sorted(set(days)) or not set(days)<=set(daily_map):
@@ -56,12 +56,45 @@ def minutes(ticker,rows,daily,days):
                  False,b.limit_up,b.limit_down,source="BaoStock:5min+dated_ordinary_rule_assumption")
         if m.high>b.limit_up+.000001 or m.low<b.limit_down-.000001:raise ValueError("分钟价格超出规则假设")
         by[d].append(m)
-    result=[]
     for d in days:
         expected=[datetime.combine(d,datetime.strptime(t,"%H:%M").time(),CN)+timedelta(minutes=5*i) for t in ("09:30","13:00") for i in range(1,25)]
+        if [b.end for b in by[d]]!=expected:raise ValueError("分钟交易窗口不完整或乱序："+str(d))
+    return daily_map,by
+
+def minute_coverage_audit(ticker,rows,daily,days,packages):
+    """Compare independent sources without silently changing trading volume."""
+    daily_map,by=_minute_inputs(ticker,rows,daily,days)
+    results=[]
+    for d in days:
+        package=packages[d]
+        if package.get("as_of")!=str(d) or package.get("basis")!="raw" or package.get("source")!="TDX daily package via a-stock-data":
+            raise ValueError("独立盘后包身份不匹配")
+        matches=[r for r in package["rows"] if r["symbol"]==ticker]
+        if len(matches)!=1 or matches[0]["status"]!="priced" or matches[0]["day"]!=str(d):
+            raise ValueError("独立盘后包缺唯一有价证券："+str(d))
+        q=matches[0];b=daily_map[d];bars=by[d]
+        mv=sum(m.volume for m in bars);ma=sum(m.amount for m in bars)
+        if q["volume_shares"]<=0 or q["amount_cny"]<=0 or b.volume<=0 or b.amount is None or b.amount<=0:
+            raise ValueError("日线成交量额缺失")
+        tv=q["volume_shares"]
+        results.append({"day":str(d),"minute_buckets":len(bars),"minute_volume":mv,"daily_volume":b.volume,"tdx_volume":tv,
+                        "minute_amount":ma,"daily_amount":b.amount,"tdx_amount":q["amount_cny"],
+                        "minute_minus_daily_shares":mv-b.volume,"minute_minus_tdx_shares":mv-tv,
+                        "tdx_minus_daily_shares":tv-b.volume,"minute_daily_match":abs(mv-b.volume)<=1,
+                        "minute_tdx_match":abs(mv-tv)<=1,"daily_tdx_match":abs(b.volume-tv)<=1,
+                        "minute_ohlc":[bars[0].open,max(m.high for m in bars),min(m.low for m in bars),bars[-1].close],
+                        "daily_ohlc":[b.open,b.high,b.low,b.close],"tdx_ohlc":[q[k] for k in ("open","high","low","close")],
+                        "package_digest":digest(package)})
+    return {"ticker":ticker,"days":results,"strict_full_day_pass":all(r["minute_daily_match"] for r in results),
+            "cross_source_volume_match":all(r["minute_tdx_match"] and r["daily_tdx_match"] for r in results),
+            "minute_provider_digest":digest(rows),"production_allowed":False,
+            "note":"独立数据诊断；不调整或缩放分钟量额，不代替严格分钟验收"}
+
+def minutes(ticker,rows,daily,days):
+    daily_map,by=_minute_inputs(ticker,rows,daily,days)
+    result=[]
+    for d in days:
         bars=by[d]
-        if [b.end for b in bars]!=expected:raise ValueError("分钟交易窗口不完整或乱序："+str(d))
-        # Actual minute volume and daily volume must agree, within one share.
         observed=sum(b.volume for b in bars);expected_volume=daily_map[d].volume
         observed_amount=sum(b.amount for b in bars);expected_amount=daily_map[d].amount
         if abs(observed-expected_volume)>1:

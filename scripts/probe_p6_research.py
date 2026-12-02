@@ -3,7 +3,7 @@ import json
 from datetime import date
 from pathlib import Path
 from alphastock.historical_batch import HistoricalBatch
-from alphastock.p6_market import daily_pair,minutes
+from alphastock.p6_market import daily_pair,minutes,minute_coverage_audit
 from alphastock.portfolio_execution import rebalance
 from alphastock.walkforward import walkforward
 from alphastock.minute import replay,Order
@@ -18,7 +18,7 @@ MANIFEST={"source":"BaoStock","start":str(START),"end":str(END),"tickers":TICKER
           "minute_days":["2024-03-28","2024-03-29"],"daily_capital":1000000,"version":"p6-research-v2"}
 
 def main():
-    p=argparse.ArgumentParser();p.add_argument("--checkpoint",required=True);p.add_argument("--mode",choices=["daily","minute"],required=True);args=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument("--checkpoint",required=True);p.add_argument("--mode",choices=["daily","minute","diagnostic"],required=True);args=p.parse_args()
     raw={};adjusted={};receipts={}
     with HistoricalBatch(args.checkpoint,MANIFEST,log=lambda x:print(x,flush=True)) as batch:
         calendar=batch.calendar(START,END)
@@ -32,12 +32,18 @@ def main():
                  start_date=str(START),end_date=str(END),frequency="d",adjustflag="3")
             r,receipt=daily_pair(t,rows,s,days,life)
             raw[t]=r;adjusted[t]=s;receipts[t]=receipt
-        if args.mode=="minute":
+        if args.mode in ("minute","diagnostic"):
             minute_days=[date.fromisoformat(d) for d in MANIFEST["minute_days"]]
             t="000001.SZ"
             minute_rows=batch.session.rows("query_history_k_data_plus","sz.000001",
                  "date,time,code,open,high,low,close,volume,amount,adjustflag",
                  start_date=str(minute_days[0]),end_date=str(minute_days[-1]),frequency="5",adjustflag="3")
+            if args.mode=="diagnostic":
+                packages={d:batch.package(d) for d in minute_days}
+                out=minute_coverage_audit(t,minute_rows,raw[t],minute_days,packages)
+                (Path(args.checkpoint)/"minute-diagnostic.json").write_text(json.dumps(out,ensure_ascii=False,allow_nan=False),encoding="utf-8")
+                print(json.dumps(out,ensure_ascii=False,allow_nan=False),flush=True)
+                return
             bars=minutes(t,minute_rows,raw[t],minute_days)
     if args.mode=="minute":
         t="000001.SZ";first=bars[0].start;second=bars[48].start
