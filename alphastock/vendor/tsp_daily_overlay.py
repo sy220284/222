@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """MIT upstream compiler extracted from tick-stock-panel backend/app/strategy/custom_signals.py.
 Pinned a8d1ae58a5e36ed7e6519ef74d93e280678d6a7f. See LICENSE.tick-stock-panel.
 Adaptation: numeric fields are limited to the local materialized panel; validation is strict.
