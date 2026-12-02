@@ -2,6 +2,8 @@
 
 统一 A 股投研工程。当前 **0.1.0 研发版本**，仅用于研究，不是真实下单系统。详见 [完整整合方案](docs/INTEGRATION-PLAN.zh-CN.md) 和 [实施台账](docs/IMPLEMENTATION-STATUS.zh-CN.md)。
 
+首发范围为桌面工作台及 Agent 独立运行包，手机版延后。当前开发入口为本地浏览器工作台、CLI 和 STDIO MCP。两端安装及发布进度见 [阶段门禁](docs/STAGE-GATES.zh-CN.md)。
+
 ## 安装和使用
 Python 3.11+；基础功能只使用标准库。
 ```bash
