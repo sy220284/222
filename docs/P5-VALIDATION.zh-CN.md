@@ -50,3 +50,7 @@ P1复验 [46651980337](https://github.com/sy220284/222/actions/runs/46651980337)
 - [真实成本全样本专项 46654835279](https://github.com/sy220284/222/actions/runs/46654835279) 实际失败：CNE_URL 未配置，日志明确抛出 AssertionError；尚未进入真实成本计算。公开数据替代核查：ellendan/a-share-prices 的数据浏览器最晚2026-03-03，主板范围；noblechang/a-share-data 最晚2026-09-24，限价为规则引擎口径；均不足以完成冻结的2026-11-30检验。Tushare stk_limit 和 BigQuant 可提供历史实际限价，但尚无已验证授权连接及完整公司行动到账证据。不得缩短样本、用推算限价代替或提高模型准入等级。
 - FinGPT原生专项46652824703的依赖安装和单元测试通过，实际权重准备及推理仍在运行；真实结果与中文标注评估待验。
 - 恢复条件：在仓库 Actions Secrets/Variables 配置真实 CNEquity 数据湖 CNE_URL（鉴权时以 Secret 配置 CNE_TOKEN），覆盖冻结样本至2026-11-30的实际限价、交易状态、原始/复权行情及公司行动支付、上市证据；运行 P5 真实成本全样本验收。P5 保持开放，P6—P10保持锁定，未合并PR。
+
+
+## 2026-12-02 模型分层调整
+根据用户确认，DeepSeek作为推荐云端语言分析引擎，Ridge/LightGBM保留数值学习，Kronos保留专业可选预测；FinGPT/PPO为可选专项。FinGPT原生运行 [46652824703](https://github.com/sy220284/222/actions/runs/46652824703) 已成功，5条文本真实推理通过基本契约，中文A股独立标注效果仍未验证。新增统一配置状态、DeepSeek云端研究与金融文本入口、MCP显式付费授权、Kronos固定源码准备。详见 MODEL-CONFIG.zh-CN.md。P5真实成本验收仍缺数据湖，模型准入不提高，P6—P10仍锁定。真实DeepSeek API需有效Key；离线夹具不作为实源证据。

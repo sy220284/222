@@ -1,0 +1,27 @@
+# 模型分层与统一配置（2026-12-02）
+
+用户确认：DeepSeek、LightGBM、Ridge、Kronos 为重点模型能力；FinGPT、PPO为可选专项。保留现有Python内核，不恢复已撤回的Android专项。
+
+| 模型 | 职责 | 配置 |
+|---|---|---|
+| DeepSeek | 推荐云端综合研判、金融文本 | DEEPSEEK_API_KEY；fast=deepseek-flash，deep=deepseek-v4-pro |
+| Ridge | 轻量统计预测与基准 | quant依赖、本地训练 |
+| LightGBM | 非线性因子选股、收益预测 | quant依赖、本地训练 |
+| Kronos-small | 专业OHLCV多路径预测 | 固定源码、固定权重；prepare-kronos、kronos依赖 |
+| FinGPT | 本地金融文本专项 | nlp依赖及合法本地权重，可选 |
+| PPO | 策略学习 | rl依赖，可选 |
+
+基础指标、波浪、股性、共振、统计预测、确定性筛选及回测无需任何AI模型。Qlib、AlphaSift等仍按需安装，原有功能保留。DeepSeek不能替代实际行情与确定性计算。Ridge/LightGBM保留冻结样本、独立留出及成本检验。
+
+## 用户使用
+- 基础：pip install -e .；量化：pip install -e '.[data,quant]'；alphastock model-status 查看依赖及凭据状态，不输出密钥。
+- 设置DEEPSEEK_API_KEY后，alphastock web --workspace .alphastock，在综合研判勾选云端分析或使用DeepSeek金融文本入口。CLI research加--interpret --deepseek-mode fast（深度deep）；deepseek-text --texts texts.json --deepseek-mode fast。未主动启用时不调用云端。
+- Agent启动alphastock mcp --workspace .alphastock，默认仅本地工具；显式指定--allow-cloud-mcp后提供deepseek-research/deepseek-text，所有云端调用均可能产生费用并发送输入证据。外部Agent也可直接使用本地计算工具。
+- Kronos：独立环境pip install -e '.[kronos]'，alphastock prepare-kronos --kronos-checkout /自己的目录/kronos。亦可设置ALPHASTOCK_KRONOS_DIR。首次显式预测按固定版本下载权重。上游huggingface-hub固定0.33.1，与FinGPT nlp依赖范围冲突，分开环境，不自动覆盖依赖。FinGPT可用ALPHASTOCK_FINGPT_DIR配置。
+- 旧自定义兼容接口保留，需明确指定--llm-endpoint与--llm-model；使用独立ALPHASTOCK_LLM_KEY。官方DeepSeek专用入口只使用DEEPSEEK_API_KEY。
+
+DeepSeek固定官方HTTPS接口，禁止重定向、限制输入与输出预算、验证JSON/证据ID/分类标签，归档实际模型、请求ID、摘要及token用量；不归档Key或思考内容。模型状态检查不验证真实联网，离线测试使用明确标注的夹具。实际API及中文A股质量仍需独立验证。
+
+官方参考：https://api-docs.deepseek.com/zh-cn/api/create-chat-completion/ 、https://api-docs.deepseek.com/zh-cn/guides/json_mode/ 、https://api-docs.deepseek.com/zh-cn/guides/thinking_mode/ 。
+
+P5真实成本、全市场/退市覆盖与准入门槛保持不变；P6—P10遵循顺序门禁。FinGPT原生运行成功记录保留，FinGPT/PPO可选不再成为普通用户配置前置。三端安装部署须独立验收。

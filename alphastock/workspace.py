@@ -17,11 +17,16 @@ def restore(payload):
                   tuple(Bar(**{**r,"day":date.fromisoformat(r["day"])}) for r in payload["bars"]),payload["dataset_version"],tuple(date.fromisoformat(d) for d in payload.get("missing_suspended_sessions",[])),payload.get("asset_type","stock"))
 
 class Workspace:
-    def __init__(self,root,initial=None,raw=None,*,cne_url=None,kronos_checkout=None,model_dir=None,llm_endpoint=None,llm_model=None):
+    def __init__(self,root,initial=None,raw=None,*,cne_url=None,kronos_checkout=None,model_dir=None,llm_endpoint=None,llm_model=None,deepseek_mode="fast",allow_cloud_mcp=False):
         self.root=Path(root).resolve();self.root.mkdir(parents=True,exist_ok=True)
         self.path=self.root/"evidence.sqlite3";self.ledger=self.root/"predictions.sqlite3"
         self.lock=RLock()
-        self.config=dict(cne_url=cne_url,kronos_checkout=kronos_checkout,model_dir=model_dir,llm_endpoint=llm_endpoint,llm_model=llm_model)
+        from .model_config import paths
+        from .deepseek import MODES
+        if deepseek_mode not in MODES or bool(llm_endpoint)!=bool(llm_model):raise ValueError("模型配置无效")
+        kronos_checkout,model_dir=paths(kronos_checkout,model_dir)
+        self.config=dict(cne_url=cne_url,kronos_checkout=kronos_checkout,model_dir=model_dir,llm_endpoint=llm_endpoint,llm_model=llm_model,deepseek_mode=deepseek_mode)
+        self.allow_cloud_mcp=bool(allow_cloud_mcp)
         with closing(evidence.connect(self.path)) as db:
             with db: db.execute("CREATE TABLE IF NOT EXISTS active_series(ticker TEXT NOT NULL,basis TEXT NOT NULL,digest TEXT NOT NULL REFERENCES evidence(digest),PRIMARY KEY(ticker,basis))")
             journal.init(db)
@@ -55,6 +60,9 @@ class Workspace:
             if name=="run-detail":
                 with closing(evidence.connect(self.path)) as db:return journal.detail(db,args["id"])
             if name=="catalog":return self.catalog()
+            if name=="model-status":
+                from .model_config import status
+                return status(self.config["kronos_checkout"],self.config["model_dir"])
             with closing(evidence.connect(self.path)) as db:
                 started=journal.now();request=journal.begin(db,name,args)
                 try:
@@ -254,6 +262,9 @@ class Workspace:
             if name=="alphasift":
                 from .integrations import alphasift_screen
                 return alphasift_screen(a.get("strategy","balanced_alpha"),a.get("limit",20))
+            if name=="deepseek-text":
+                from .deepseek import sentiment
+                return sentiment(a["texts"],a.get("mode",self.config["deepseek_mode"]))
             if name=="fingpt":
                 from .model_runtime import fingpt_local
                 if not self.config["model_dir"]:raise ValueError("启动时尚未配置已获授权的本地模型")
@@ -324,8 +335,8 @@ class Workspace:
                 from .model_runtime import kronos
                 if not self.config["kronos_checkout"]:raise ValueError("启动时尚未配置已审查的 Kronos 源码")
                 result=kronos(w._get(a["ticker"],a.get("as_of")),[date.fromisoformat(x) for x in a["future_sessions"]],self.config["kronos_checkout"],a.get("paths",10))
-            elif name=="research":
-                from .research import build,synthesize
+            elif name in ("research","deepseek-research"):
+                from .research import build,synthesize,synthesize_deepseek
                 selected=a.get("sources",[])
                 allowed={"flows","sina-flow","chip","chip-model","dragon-tiger","announcements","news","fundamentals","financial-reconstruction","industry-chain","historical-industry"}
                 if not isinstance(selected,list) or any(x not in allowed for x in selected):raise ValueError("研究证据来源无效")
@@ -337,9 +348,10 @@ class Workspace:
                         failures[source_name]=str(e)[:300]
                 result=build(w,s.ticker,s.as_of.isoformat(),a.get("benchmark"),a.get("sector"),extra=extras,db_path=self.path)
                 result["unavailable_sources"]=failures
-                if a.get("interpret"):
-                    if not self.config["llm_endpoint"] or not self.config["llm_model"]:raise ValueError("启动时尚未配置大模型")
-                    result=synthesize(result,self.config["llm_endpoint"],self.config["llm_model"],os.environ.get("ALPHASTOCK_LLM_KEY"))
+                if name=="deepseek-research" or a.get("interpret"):
+                    if name=="research" and self.config["llm_endpoint"]:
+                        result=synthesize(result,self.config["llm_endpoint"],self.config["llm_model"],os.environ.get("ALPHASTOCK_LLM_KEY"))
+                    else:result=synthesize_deepseek(result,a.get("mode",self.config["deepseek_mode"]))
             elif name=="model-predict":
                 from .model_registry import infer
                 result=infer(self.root,a["model_id"],w._get(a["ticker"],a.get("as_of")))

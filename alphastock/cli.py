@@ -7,7 +7,7 @@ from .provenance import loads,load,runtime_identity
 
 def main():
     p=argparse.ArgumentParser(prog="alphastock")
-    p.add_argument("action",choices=["analyze","technical","backtest","screen","walkforward","portfolio","web","mcp","alphasift","forecast","record","evaluate","predictions","market","fundamentals","vibe","vibe-config","quotes","flows","sectors","train","snapshot","kronos","fingpt","research","minute-replay","factor-research","chip","dragon-tiger","announcements","news","concepts","members","breadth","market-session","workspace-action","runtime-info"])
+    p.add_argument("action",choices=["analyze","technical","backtest","screen","walkforward","portfolio","web","mcp","alphasift","forecast","record","evaluate","predictions","market","fundamentals","vibe","vibe-config","quotes","flows","sectors","train","snapshot","kronos","fingpt","research","minute-replay","factor-research","chip","dragon-tiger","announcements","news","concepts","members","breadth","market-session","workspace-action","runtime-info","model-status","prepare-kronos","deepseek-text"])
     p.add_argument("--symbol");p.add_argument("--as-of",type=date.fromisoformat)
     p.add_argument("--basis",choices=["raw","qfq","hfq"])
     src=p.add_mutually_exclusive_group();src.add_argument("--csv");src.add_argument("--cne-url");src.add_argument("--baostock",action="store_true");src.add_argument("--akshare",action="store_true")
@@ -21,9 +21,18 @@ def main():
     p.add_argument("--backend",choices=["lightgbm","ridge","qlib"],default="lightgbm");p.add_argument("--evidence-db")
     p.add_argument("--workspace");p.add_argument("--kronos-checkout");p.add_argument("--future-sessions");p.add_argument("--paths",type=int,default=10)
     p.add_argument("--model-dir");p.add_argument("--texts");p.add_argument("--llm-endpoint");p.add_argument("--llm-model")
+    p.add_argument("--deepseek-mode",choices=["fast","deep"],default="fast");p.add_argument("--interpret",action="store_true",help="显式使用DeepSeek云端分析")
+    p.add_argument("--allow-cloud-mcp",action="store_true",help="授权外部MCP调用产生DeepSeek费用及发送研究证据")
     p.add_argument("--replay-json");p.add_argument("--expressions")
     p.add_argument("--board");p.add_argument("--board-kind",choices=["industry","concept"],default="industry")
     a=p.parse_args()
+    from .model_config import paths,status,prepare_kronos
+    a.kronos_checkout,a.model_dir=paths(a.kronos_checkout,a.model_dir)
+    if a.action in ("model-status","prepare-kronos"):
+        if a.action=="prepare-kronos" and not a.kronos_checkout:p.error("需要 --kronos-checkout 或 ALPHASTOCK_KRONOS_DIR")
+        result=status(a.kronos_checkout,a.model_dir) if a.action=="model-status" else prepare_kronos(a.kronos_checkout)
+        print(json.dumps(result,ensure_ascii=False,indent=2,allow_nan=False));return
+    if bool(a.llm_endpoint)!=bool(a.llm_model):p.error("自定义模型需要同时指定 --llm-endpoint 和 --llm-model")
     if a.action=="runtime-info":
         print(json.dumps(runtime_identity(),ensure_ascii=False,indent=2));return
     if a.csv and (not a.basis or not a.as_of):p.error("CSV 需要 --basis 和 --as-of")
@@ -33,7 +42,7 @@ def main():
         from .web import serve
         initial=csv_universe(a.csv,a.basis,a.as_of) if a.csv and a.basis and a.as_of else None
         raw=csv_universe(a.raw_csv,"raw",a.as_of) if a.raw_csv and a.as_of else None
-        w=Workspace(a.workspace or ".alphastock",initial,raw,cne_url=a.cne_url,kronos_checkout=a.kronos_checkout,model_dir=a.model_dir,llm_endpoint=a.llm_endpoint,llm_model=a.llm_model)
+        w=Workspace(a.workspace or ".alphastock",initial,raw,cne_url=a.cne_url,kronos_checkout=a.kronos_checkout,model_dir=a.model_dir,llm_endpoint=a.llm_endpoint,llm_model=a.llm_model,deepseek_mode=a.deepseek_mode,allow_cloud_mcp=a.allow_cloud_mcp)
         if a.action=="web":serve(w,a.port);return
         if a.action=="mcp":
             from .mcp import serve as serve_mcp
@@ -57,6 +66,10 @@ def main():
         from .minute import from_json
         if not a.replay_json: p.error("需要 --replay-json")
         with open(a.replay_json,encoding="utf-8") as f: result=from_json(load(f))
+    elif a.action=="deepseek-text":
+        from .deepseek import sentiment
+        if not a.texts:p.error("需要 --texts JSON文本文件；本操作会调用云端")
+        with open(a.texts,encoding="utf-8") as f:result=sentiment(load(f),a.deepseek_mode)
     elif a.action=="fingpt":
         from .model_runtime import fingpt_local
         if not(a.model_dir and a.texts): p.error("需要本地已授权模型与JSON文本文件")
@@ -150,11 +163,12 @@ def main():
                 with open(a.future_sessions,encoding="utf-8") as f: days=[date.fromisoformat(d) for d in load(f)]
                 result=kronos(w._get(a.symbol),days,a.kronos_checkout,a.paths)
             elif a.action=="research":
-                from .research import build,synthesize
+                from .research import build,synthesize,synthesize_deepseek
                 result=build(w,a.symbol,benchmark=a.benchmark,sector=a.sector,db_path=a.evidence_db)
                 if a.llm_endpoint or a.llm_model:
                     if not(a.llm_endpoint and a.llm_model): p.error("需要模型接口及模型名")
                     result=synthesize(result,a.llm_endpoint,a.llm_model,os.environ.get("ALPHASTOCK_LLM_KEY"))
+                elif a.interpret:result=synthesize_deepseek(result,a.deepseek_mode)
             else:
                 from .evaluation import connect,record,persist_outcome
                 if not a.ledger: p.error("需要 --ledger")
