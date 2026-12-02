@@ -1,7 +1,6 @@
 """Exercise the original TSP registration contract against a running 222 server."""
 import json
 import os
-import sys
 from datetime import date, timedelta
 from pathlib import Path
 from threading import Thread
@@ -33,7 +32,7 @@ def test_native_route(tmp_path, monkeypatch):
     monkeypatch.delenv("ALPHASTOCK_TSP_ALPHA_PORT", raising=False)
     assert client.get(path + "/catalog").status_code == 503
     bars = tuple(Bar(date(2024, 1, 1) + timedelta(days=i), 10+i/100, 10+i/100,
-                     10+i/100, 10+i/100, 1000, False, 12, 8) for i in range(80))
+                     10+i/100, 10+i/100, 1000, False, 12, 8) for i in range(160))
     workspace = Workspace(tmp_path)
     workspace.save([Series("600519.SH", "hfq", bars[-1].day, "fixture", bars)])
     with bind() as sock:
@@ -57,6 +56,9 @@ def test_native_route(tmp_path, monkeypatch):
                 response = client.post(path + "/research", json={"action": action, **args})
                 assert response.status_code == 200, response.text
                 assert response.json()["evidence_digest"]
+            insufficient = client.post(path + "/research", json={"action": "forecast", **args, "horizon": 60})
+            assert insufficient.status_code == 400
+            assert "样本不足" in insufficient.json()["detail"]
             assert client.post(path + "/research", json={"action": "fetch_daily", **args}).status_code == 422
             assert client.post(path + "/research", json={"action": "analyze", **args, "url": "http://example.com"}).status_code == 422
             assert client.post(path + "/research", json={"action": "analyze", **args, "ticker": "000001.SZ"}).status_code == 400
