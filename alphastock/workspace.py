@@ -78,6 +78,12 @@ class Workspace:
         if name=="run-detail":
             with closing(evidence.connect(self.path)) as db:return journal.detail(db,args["id"])
         if name=="catalog":return self.catalog()
+        if name=="storage-status":
+            from .storage_migration import status
+            return status(self.path)
+        if name=="storage-migrate":
+            from .storage_migration import migrate
+            with self.lock:return migrate(self.path)
         if name=="daily-window":return series_store.daily_window(self.path,args["ticker"],args.get("basis","hfq"),args["start"],args["as_of"],args.get("snapshot_digest"))
         if name=="model-status":
             from .model_config import status

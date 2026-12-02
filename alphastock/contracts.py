@@ -25,6 +25,7 @@ TOOLS=[
 ]
 
 WORKSPACE_TOOLS=[
+ {"name":"storage-status","description":"查看已归档行情列式存储与索引覆盖","inputSchema":_schema({})},
  {"name":"daily-window","description":"按证券、日期区间及可选冻结摘要读取列式行情，返回实际来源与覆盖","inputSchema":_schema({"ticker":S,"basis":S,"start":S,"as_of":S,"snapshot_digest":S},["ticker","start","as_of"])},
  {"name":"task-submit","description":"显式启动有时间预算的本地研究任务","inputSchema":_schema({"action":S,"arguments":O,"timeout_seconds":I},["action","arguments"])},
  {"name":"task-list","description":"分页查看任务状态与错误","inputSchema":_schema({"limit":I,"before":I})},
@@ -110,6 +111,7 @@ def _tool(name,description,properties,required=()):
     return {"name":name,"description":description,"inputSchema":_schema(properties,required)}
 
 DESKTOP_TOOLS=[
+ _tool("storage-migrate","显式迁移全部历史行情证据并逐对象核验摘要",{}),
  _tool("import_csv","导入明确内容的 CSV",{"content":S,"basis":S,"as_of":S},["content","basis","as_of"]),
  _tool("daily-package","历史盘后行情包",{"as_of":S,"refresh":B},["as_of"]),
  _tool("market-cycle","根据已核验市场场次计算情绪",{"sessions":OBJ_LIST},["sessions"]),

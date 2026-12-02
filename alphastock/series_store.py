@@ -73,9 +73,9 @@ def frozen_snapshot(db,refs):
         key=(ref["symbol"],ref["basis"])
         digest=ref["digest"]
         row=db.execute("SELECT body FROM series_metadata WHERE digest=?",(digest,)).fetchone()
-        if row is None:
-            raise ValueError("冻结行情索引不存在")
-        meta=evidence.loads(row[0])
+        # Older archived inputs may predate the metadata index. Resolve the exact
+        # immutable evidence, never the current active series.
+        meta=metadata(evidence.load(db,digest)["value"]) if row is None else evidence.loads(row[0])
         if key in result or key!=(meta["symbol"],meta["basis"]):
             raise ValueError("冻结行情身份冲突")
         result[key]=(digest,meta)
