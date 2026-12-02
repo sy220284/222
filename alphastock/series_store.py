@@ -2,6 +2,15 @@
 from collections.abc import Mapping
 from contextlib import closing
 from . import evidence
+from .domain import Series,Bar
+from .provenance import CONTRACT_VERSION
+from datetime import date
+
+def restore(payload):
+    if "contract_version" in payload and (payload["contract_version"]!=CONTRACT_VERSION or payload.get("frequency")!="day" or payload.get("timezone")!="Asia/Shanghai" or payload.get("volume_unit")!="share" or payload.get("amount_unit")!="CNY"):
+        raise ValueError("历史行情契约或单位不兼容")
+    return Series(payload["ticker"],payload["basis"],date.fromisoformat(payload["as_of"]),payload["source"],
+                  tuple(Bar(**{**r,"day":date.fromisoformat(r["day"])}) for r in payload["bars"]),payload["dataset_version"],tuple(date.fromisoformat(d) for d in payload.get("missing_suspended_sessions",[])),payload.get("asset_type","stock"))
 
 def metadata(payload):
     bars=payload["bars"]
