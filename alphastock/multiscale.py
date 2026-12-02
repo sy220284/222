@@ -13,8 +13,9 @@ def aggregate(s,period):
         groups.setdefault(key,[]).append(b)
     # Last period may be in progress; retain but label it, never call it completed.
     bars=tuple(Bar(g[-1].day,g[0].open,max(b.high for b in g),min(b.low for b in g),g[-1].close,sum(b.volume for b in g),
+                   suspended=True if all(b.suspended is True for b in g) else False if all(b.suspended is False for b in g) else None,
                    amount=sum(b.amount for b in g) if all(b.amount is not None for b in g) else None) for g in groups.values())
-    return Series(s.ticker,s.basis,s.as_of,s.source+":"+period,bars,s.dataset_version,asset_type=s.asset_type)
+    return Series(s.ticker,s.basis,s.as_of,s.source+":"+period,bars,s.dataset_version,s.missing_suspended_sessions,asset_type=s.asset_type)
 
 def structure(s,threshold,pivots=None):
     p=swings(s,threshold) if pivots is None else pivots;out=[]
@@ -25,7 +26,7 @@ def structure(s,threshold,pivots=None):
         # side is stated in actual price space; never use projected direction as rule.
         side=("below" if sign==1 else "above") if side=="origin" else ("above" if sign==1 else "below")
         known=points[-1]["confirmed_at"];pivot=points[-1]["pivot_date"]
-        path=[b for b in s.bars if str(b.day)>pivot]
+        path=[b for b in s.bars if str(b.day)>pivot and b.suspended is not True]
         breach=next((str(b.day) for b in path if invalid is not None and (b.close<=invalid if side=="below" else b.close>=invalid)),None)
         reference=s.bars[-1].close
         anchor=points[-1]["price"]
@@ -89,19 +90,26 @@ def analyze_scales(s,benchmark=None,sector=None):
         confirmed=series if name=="day" else Series(series.ticker,series.basis,series.as_of,series.source,series.bars[:-1],series.dataset_version,asset_type=series.asset_type) if len(series.bars)>1 else None
         grammar=wave_grammar(confirmed,thresholds) if confirmed else None
         waves=[{"threshold":t,"candidates":structure(confirmed,t)} for t in thresholds] if confirmed else []
-        # The last included period is known closed by the first observed session of the next period.
-        def observed_after(day):
-            d=date.fromisoformat(day)
-            key=lambda x:(x.isocalendar().year,x.isocalendar().week) if name=="week" else (x.year,x.month)
-            return next((str(b.day) for b in s.bars if b.day>d and key(b.day)!=key(d)),None)
+        # Every nested confirmation becomes observable on the first observed
+        # session of the next period, including grammar pivots and child waves.
         if name!="day":
-            for level in waves:
-                for c in level["candidates"]:
-                    c["period_confirmation_date"]=c["known_at"]
-                    c["known_at"]=observed_after(c["known_at"])
-            for level in grammar["degrees"] if grammar else []:
-                for c in level["patterns"]:
-                    c["period_confirmation_date"]=c["known_at"];c["known_at"]=observed_after(c["known_at"])
+            key=lambda d:(d.isocalendar().year,d.isocalendar().week) if name=="week" else (d.year,d.month)
+            first={}
+            for bar in s.bars:first.setdefault(key(bar.day),bar.day.isoformat())
+            reveal={str(prev.day):first[key(cur.day)] for prev,cur in zip(series.bars,series.bars[1:])}
+            def redate(value):
+                if isinstance(value,list):return [redate(x) for x in value]
+                if not isinstance(value,dict):return value
+                result={k:redate(v) for k,v in value.items()}
+                for field in ("known_at","confirmed_at"):
+                    if field in value and value[field] is not None:
+                        if value[field] not in reveal:raise ValueError("周期确认缺少后续交易观察")
+                        result["period_"+field]=value[field]
+                        result[field]=reveal[value[field]]
+                if "period_known_at" in result:result["period_confirmation_date"]=result["period_known_at"]
+                return result
+            waves=redate(waves)
+            grammar=redate(grammar)
         output[name]={"grammar":grammar,"bars":len(series.bars),"trend":trend,"indicators":stats,
                       "wave_degrees":waves,"confirmed_periods":len(confirmed.bars) if confirmed else 0,
                       "period_status":"last period excluded from confirmed waves; indicators provisional" if name!="day" else "completed_daily_input"}

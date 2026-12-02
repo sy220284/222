@@ -45,7 +45,7 @@ def validate_targets(series,threshold=.05,horizon=20,start=None,end=None):
                  "reference":reference,"target":[lo,hi],"invalidation":c["invalidation"],"invalidation_side":c["invalidation_side"],"horizon":horizon}
             if i+horizon>=len(dates) or dates[i+horizon]>end:
                 events.append({**row,"status":"pending"});continue
-            if any(d<x<=dates[i+horizon] for x in series.missing_suspended_sessions):
+            if any(d<x<=dates[i+horizon] for x in series.missing_suspended_sessions) or any(b.suspended is True for b in series.bars[i+1:i+horizon+1]):
                 events.append({**row,"status":"excluded_suspension_gap"});continue
             path=series.bars[i+1:i+horizon+1];invalid=c["invalidation"]
             hit=next((j for j,b in enumerate(path) if lo<=b.close<=hi),None)
@@ -78,7 +78,7 @@ def calibrate(series,threshold=.05,horizon=20,split=None,min_samples=20):
     blocks=[];prices=[b.close for b in series.bars];days=[b.day for b in series.bars]
     cutoff=max(i for i,d in enumerate(days) if d<=split)
     for i in range(cutoff-horizon,-1,-horizon):
-        if any(days[i]<d<=days[i+horizon] for d in series.missing_suspended_sessions):continue
+        if any(days[i]<d<=days[i+horizon] for d in series.missing_suspended_sessions) or any(b.suspended is True for b in series.bars[i+1:i+horizon+1]):continue
         window=prices[i+1:i+horizon+1]
         blocks.append({"up":max(window)/prices[i]-1,"down":min(window)/prices[i]-1})
     baseline={side:(_q([r[side] for r in blocks],.1),_q([r[side] for r in blocks],.9)) for side in ("up","down")} if len(blocks)>=min_samples else {}

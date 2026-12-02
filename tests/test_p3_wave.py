@@ -116,3 +116,29 @@ class P3Tests(unittest.TestCase):
         long=replace(long,bars=long.bars[:30]+long.bars[31:],missing_suspended_sessions=(gap,))
         self.assertEqual(screen([long])["excluded"][0]["reason"],"SUSPENSION_IN_MOMENTUM_WINDOW")
         self.assertGreater(profile(long)["breakout_10bar"]["excluded_suspension_windows"],0)
+
+    def test_period_aggregation_preserves_suspension_and_nested_reveal_dates(self):
+        from dataclasses import replace
+        from alphastock.multiscale import aggregate
+        from alphastock.stock_profile import resonance
+        full=sample([100+(i%13)*3 for i in range(120)])
+        base=replace(full,ticker="000001.SH",basis="raw",asset_type="index")
+        d=full.bars[25].day
+        explicit=replace(full,bars=full.bars[:25]+(replace(full.bars[25],suspended=True),)+full.bars[26:])
+        missing=replace(full,bars=full.bars[:25]+full.bars[26:],missing_suspended_sessions=(d,))
+        self.assertEqual(aggregate(missing,"week").missing_suspended_sessions,(d,))
+        normal=resonance(full,base)["market"]["periods"]["week"]["samples"]
+        for altered in (explicit,missing):
+            self.assertLess(resonance(altered,base)["market"]["periods"]["week"]["samples"],normal)
+        result=analyze_scales(full)
+        found=[]
+        def walk(value):
+            if isinstance(value,list):
+                for v in value:walk(v)
+            elif isinstance(value,dict):
+                for k in ("known_at","confirmed_at"):
+                    if "period_"+k in value:
+                        self.assertGreater(value[k],value["period_"+k]);found.append(k)
+                for v in value.values():walk(v)
+        walk(result["scales"]["week"])
+        self.assertTrue(found)
