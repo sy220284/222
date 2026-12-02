@@ -3,10 +3,9 @@ import argparse
 import os
 from pathlib import Path
 import sys
-import webbrowser
 
 from . import cli
-from .web import LocalHTTPServer, make_handler
+from .asgi import serve
 from .workspace import Workspace
 
 
@@ -36,15 +35,7 @@ def desktop():
     workspace = Workspace(config.workspace,cne_url=config.cne_url,kronos_checkout=config.kronos_checkout,
                           model_dir=config.model_dir,llm_endpoint=config.llm_endpoint,llm_model=config.llm_model,
                           deepseek_mode=config.deepseek_mode)
-    with LocalHTTPServer(("127.0.0.1", config.port), make_handler(workspace)) as server:
-        url = f"http://127.0.0.1:{server.server_port}"
-        print(url, flush=True)
-        if not config.no_browser:
-            webbrowser.open(url)
-        try:
-            server.serve_forever()
-        except KeyboardInterrupt:
-            return
+    serve(workspace,config.port,open_browser=not config.no_browser)
 
 
 def agent():

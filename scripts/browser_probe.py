@@ -1,6 +1,7 @@
 """Actual browser: start empty, import data, analyze, persist and reload."""
 import tempfile,threading
-from http.server import ThreadingHTTPServer
+from alphastock.asgi import bind,server_for
+from time import monotonic,sleep
 from datetime import date,timedelta
 from pathlib import Path
 from alphastock.web import make_handler
@@ -15,13 +16,18 @@ with tempfile.TemporaryDirectory() as tmp:
         d=date(2024,1,1)+timedelta(days=i);p=10+i/100
         lines.append(f"600519.SH,{d},{p},{p},{p},{p},1000")
     fixture.write_text("\n".join(lines),encoding="utf-8")
-    with ThreadingHTTPServer(("127.0.0.1",0),make_handler(Workspace(root/"work"))) as server:
-        thread=threading.Thread(target=server.serve_forever);thread.start()
+    with bind() as sock:
+        port=sock.getsockname()[1]
+        server=server_for(Workspace(root/"work"),sock)
+        thread=threading.Thread(target=server.run,kwargs={"sockets":[sock]});thread.start()
         try:
+            deadline=monotonic()+10
+            while not server.started and monotonic()<deadline:sleep(.02)
+            assert server.started
             with sync_playwright() as p:
                 browser=p.chromium.launch(headless=True)
                 page=browser.new_page(viewport={"width":1280,"height":900})
-                page.goto(f"http://127.0.0.1:{server.server_port}")
+                page.goto(f"http://127.0.0.1:{port}")
                 page.get_by_text("工作区已加载",exact=True).wait_for()
                 page.get_by_role("button",name="模型配置与可用性",exact=True).click()
                 page.get_by_role("button",name="执行研究").click()
@@ -63,4 +69,4 @@ with tempfile.TemporaryDirectory() as tmp:
                 page.set_viewport_size({"width":390,"height":844})
                 assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
                 browser.close()
-        finally:server.shutdown();thread.join()
+        finally:server.should_exit=True;thread.join(10)

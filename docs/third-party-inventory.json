@@ -639,6 +639,39 @@
       "source": "https://github.com/duckdb/duckdb",
       "tested": null,
       "redistribution": "blocked_pending_review"
+    },
+    {
+      "name": "fastapi",
+      "groups": [
+        "core"
+      ],
+      "spec": "fastapi>=0.115,<1",
+      "license": "MIT",
+      "source": "https://github.com/fastapi/fastapi",
+      "tested": null,
+      "redistribution": "blocked_pending_review"
+    },
+    {
+      "name": "pydantic",
+      "groups": [
+        "core"
+      ],
+      "spec": "pydantic>=2.10,<3",
+      "license": "MIT",
+      "source": "https://github.com/pydantic/pydantic",
+      "tested": null,
+      "redistribution": "blocked_pending_review"
+    },
+    {
+      "name": "uvicorn",
+      "groups": [
+        "core"
+      ],
+      "spec": "uvicorn>=0.34,<1",
+      "license": "BSD-3-Clause",
+      "source": "https://github.com/encode/uvicorn",
+      "tested": null,
+      "redistribution": "blocked_pending_review"
     }
   ],
   "external_runtime": [

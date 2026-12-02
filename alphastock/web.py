@@ -36,7 +36,8 @@ def make_handler(workbench):
                 if self.headers.get("Content-Type","").split(";")[0]!="application/json":raise ValueError("需要 JSON")
                 p=loads(self.rfile.read(size))
                 if not isinstance(p,dict) or set(p)-{"action","args"} or not isinstance(p.get("action"),str) or not isinstance(p.get("args",{}),dict):raise ValueError("请求操作或参数无效")
-                result=workbench.dispatch(p["action"],p.get("args",{}))
+                from .contracts import invoke
+                result=invoke(workbench,p["action"],p.get("args",{}),desktop=True)
                 self.json(200,result)
             except (ValueError,KeyError,TypeError,ArithmeticError,ImportError,RuntimeError,OSError) as e:self.json(400,{"error":str(e)[:500]})
         def do_GET(self):
@@ -47,6 +48,9 @@ def make_handler(workbench):
                 name,kind={"/":("index.html","text/html; charset=utf-8"),"/app.js":("app.js","text/javascript; charset=utf-8"),"/style.css":("style.css","text/css; charset=utf-8")}[u.path]
                 self.reply(200,files("alphastock").joinpath("static",name).read_bytes(),kind);return
             if u.path=="/api/session":self.json(200,{"token":token});return
+            if u.path=="/api/contracts":
+                from .contracts import tools_for
+                self.json(200,{"actions":tools_for(workbench,desktop=True)});return
             q=parse_qs(u.query)
             try:
                 if hasattr(workbench,"workbench") and u.path.startswith("/api/"):
@@ -66,6 +70,5 @@ def make_handler(workbench):
     return Handler
 
 def serve(workbench,port=8765):
-    with LocalHTTPServer(("127.0.0.1",port),make_handler(workbench)) as server:
-        print(f"http://127.0.0.1:{server.server_port}",flush=True)
-        server.serve_forever()
+    from .asgi import serve as serve_asgi
+    return serve_asgi(workbench,port)

@@ -62,7 +62,8 @@ def main():
         if a.arguments_file:
             with open(a.arguments_file,encoding="utf-8") as f:args=load(f)
         else:args=loads(a.arguments)
-        print(json.dumps(w.dispatch(a.tool,args),ensure_ascii=False,indent=2,allow_nan=False));return
+        from .contracts import invoke
+        print(json.dumps(invoke(w,a.tool,args,desktop=True),ensure_ascii=False,indent=2,allow_nan=False));return
     if a.action in ("chip","dragon-tiger","announcements","news","concepts","members","breadth","market-session"):
         from . import marketdata as md
         if a.action=="concepts": result=md.concepts()
