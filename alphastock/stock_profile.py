@@ -1,6 +1,6 @@
 """Stock-specific behavior and aligned market/sector resonance."""
 from statistics import mean,median,pstdev
-from .analysis import behavior,swings,atr
+from .analysis import behavior,swings,atr,observed_pairs,aligned_returns
 from .multiscale import aggregate
 from math import sqrt
 
@@ -10,10 +10,9 @@ def _stats(x):
 def _pair(s,b,n):
     if s.as_of!=b.as_of:raise ValueError("共振截至日不一致")
     if s.basis!=b.basis and b.asset_type!="index":raise ValueError("共振复权口径不一致")
-    a={v.day:v for v in s.bars};z={v.day:v for v in b.bars}
-    ad=list(a);zd=list(z);prev_a=dict(zip(ad[1:],ad));prev_z=dict(zip(zd[1:],zd))
-    days=[d for d in sorted(a.keys()&z.keys()) if d in prev_a and prev_a[d]==prev_z.get(d)]
-    rows=[(a[d].close/a[prev_a[d]].close-1,z[d].close/z[prev_z[d]].close-1) for d in days[-n:]]
+    aligned=aligned_returns(s,b,n)
+    days=[d for d,_,_ in aligned]
+    rows=[(x,y) for _,x,y in aligned]
     def beta(p):
         if len(p)<5:return None
         x,y=zip(*p);mx,my=mean(x),mean(y);sy=pstdev(y)
@@ -50,9 +49,12 @@ def profile(s,benchmark=None,sector=None):
                      "known_at":z["confirmed_at"],"direction":"up" if z["kind"]=="high" else "down"})
     up=[v for v in legs if v["return"]>0];down=[v for v in legs if v["return"]<0]
     # Breakout outcomes are evaluated only after ten subsequent observed sessions.
-    events=[]
+    events=[];excluded=0
+    valid={(u.day,v.day) for u,v in observed_pairs(s)}
     for i in range(20,len(b)-10):
         if b[i].close>max(v.high for v in b[i-20:i]):
+            if any((b[j-1].day,b[j].day) not in valid for j in range(i-19,i+11)):
+                excluded+=1;continue
             events.append(b[i+10].close/b[i].close-1)
     v=atr(b)[-1]
     return {**behavior(s),"confirmed_swings":len(legs),"median_advance":median([v["return"] for v in up]) if up else None,
@@ -61,7 +63,7 @@ def profile(s,benchmark=None,sector=None):
             "advance_volume":_stats([v["volume_shares"] for v in up]),"pullback_volume":_stats([v["volume_shares"] for v in down]),
             "atr14_fraction":v/b[-1].close if v is not None else None,
             "intraday_amplitude":_stats([(v.high-v.low)/v.open for v in b]),
-            "overnight_gap":_stats([abs(v.open/u.close-1) for u,v in zip(b,b[1:])]),
-            "breakout_10bar":{"count":len(events),"positive_fraction":mean(v>0 for v in events) if events else None,"median_return":median(events) if events else None},
+            "overnight_gap":_stats([abs(v.open/u.close-1) for u,v in observed_pairs(s)]),
+            "breakout_10bar":{"count":len(events),"excluded_suspension_windows":excluded,"positive_fraction":mean(v>0 for v in events) if events else None,"median_return":median(events) if events else None},
             "turnover":{"status":"not_in_daily_bar_contract"},"legs":legs[-30:],
-            "warning":"按实际可见行情根统计；停牌跨期收益不当作日收益用于共振，突破样本可能重叠"}
+            "warning":"波段按实际可见行情根统计；日收益、日共振、隔夜跳空和突破窗口排除已知停牌间隔；未提供交易日历时无法识别未知缺日；周月按聚合观测期统计；突破样本可能重叠"}

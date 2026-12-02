@@ -92,3 +92,27 @@ class P3Tests(unittest.TestCase):
         self.assertEqual([v["role"] for v in x["legs"]],["motive","corrective","motive","corrective","motive"])
         self.assertEqual(x["status"],"unresolved")
         self.assertTrue(all(v["known_at"]==c["known_at"] for v in x["legs"]))
+
+    def test_known_suspension_not_daily_return(self):
+        from dataclasses import replace
+        from alphastock.analysis import behavior,relative
+        from alphastock.stock_profile import profile
+        from alphastock.screening import screen
+        full=sample([100,101,102,200,202,204,206])
+        gap=full.bars[2].day
+        s=replace(full,bars=full.bars[:2]+full.bars[3:],missing_suspended_sessions=(gap,))
+        base=replace(s,ticker="000001.SH",basis="raw",asset_type="index")
+        result=behavior(s)
+        self.assertEqual(result["return_samples"],4)
+        self.assertEqual(result["excluded_suspension_intervals"],1)
+        self.assertLess(result["daily_volatility"],.001)
+        self.assertEqual(relative(s,base,5)["samples"],4)
+        self.assertEqual(resonance(s,base)["market"]["periods"]["day"]["samples"],4)
+        self.assertEqual(profile(s)["overnight_gap"]["count"],4)
+        explicit=replace(full,bars=full.bars[:2]+(replace(full.bars[2],suspended=True),)+full.bars[3:])
+        self.assertEqual(behavior(explicit)["excluded_suspension_intervals"],2)
+        long=sample([100+i for i in range(70)])
+        gap=long.bars[30].day
+        long=replace(long,bars=long.bars[:30]+long.bars[31:],missing_suspended_sessions=(gap,))
+        self.assertEqual(screen([long])["excluded"][0]["reason"],"SUSPENSION_IN_MOMENTUM_WINDOW")
+        self.assertGreater(profile(long)["breakout_10bar"]["excluded_suspension_windows"],0)

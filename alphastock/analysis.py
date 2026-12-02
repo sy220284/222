@@ -1,6 +1,7 @@
 """Original deterministic indicators, causal swing confirmation and relative strength."""
 from statistics import mean, pstdev
 from math import sqrt,prod
+from bisect import bisect_right
 from .domain import Series
 
 def sma(x,n):
@@ -108,25 +109,36 @@ def swings(s:Series, threshold=.05):
             elif b.close>=low.close*(1+threshold): add(low,b,"low");direction=1;high=b
     return result
 
+def observed_pairs(s:Series):
+    """Adjacent observations with no evidenced suspension in the interval."""
+    gaps=s.missing_suspended_sessions
+    for a,b in zip(s.bars,s.bars[1:]):
+        i=bisect_right(gaps,a.day)
+        if a.suspended is True or b.suspended is True or (i<len(gaps) and gaps[i]<b.day):continue
+        yield a,b
+
+def aligned_returns(s,benchmark,n):
+    a={(p.day,b.day):b.close/p.close-1 for p,b in observed_pairs(s)}
+    z={(p.day,b.day):b.close/p.close-1 for p,b in observed_pairs(benchmark)}
+    keys=sorted(a.keys()&z.keys())[-n:]
+    return [(end,a[start,end],z[start,end]) for start,end in keys]
+
 def behavior(s:Series):
     prices=[b.close for b in s.bars]
-    ret=[b/a-1 for a,b in zip(prices,prices[1:])]
+    ret=[b.close/a.close-1 for a,b in observed_pairs(s)]
     peak=prices[0]; drawdown=0
     for p in prices:
         peak=max(peak,p);drawdown=min(drawdown,p/peak-1)
-    return {"samples":len(prices),"daily_volatility":pstdev(ret) if len(ret)>1 else None,
+    return {"samples":len(prices),"return_samples":len(ret),"excluded_suspension_intervals":len(prices)-1-len(ret),"daily_volatility":pstdev(ret) if len(ret)>1 else None,
             "annualized_volatility":pstdev(ret)*sqrt(252) if len(ret)>1 else None,
-            "max_drawdown":drawdown if ret else None,"positive_day_ratio":sum(x>0 for x in ret)/len(ret) if ret else None}
+            "max_drawdown":drawdown if len(prices)>1 else None,"positive_day_ratio":sum(x>0 for x in ret)/len(ret) if ret else None}
 
 def relative(s,benchmark,n=60):
     if n<2 or (s.basis!=benchmark.basis and benchmark.asset_type!="index") or s.as_of!=benchmark.as_of:
         raise ValueError("共振分析需同截止日、同口径，至少两个收益样本")
-    a={b.day:b.close for b in s.bars};b={v.day:v.close for v in benchmark.bars}
-    pa=dict(zip(list(a)[1:],a));pb=dict(zip(list(b)[1:],b))
-    days=[d for d in sorted(a.keys()&b.keys()) if d in pa and pa[d]==pb.get(d)][-n:]
-    if len(days)<n: return {"samples":len(days),"correlation":None,"beta":None,"relative_return":None}
-    x=[a[t]/a[pa[t]]-1 for t in days]
-    y=[b[t]/b[pb[t]]-1 for t in days]
+    rows=aligned_returns(s,benchmark,n)
+    if len(rows)<n: return {"samples":len(rows),"correlation":None,"beta":None,"relative_return":None}
+    _,x,y=zip(*rows)
     mx,my=mean(x),mean(y)
     cov=mean((u-mx)*(v-my) for u,v in zip(x,y));sx=pstdev(x);sy=pstdev(y)
     return {"samples":n,"benchmark":benchmark.ticker,"benchmark_basis":benchmark.basis,"benchmark_type":benchmark.asset_type,"correlation":cov/(sx*sy) if sx and sy else None,"beta":cov/sy**2 if sy else None,
