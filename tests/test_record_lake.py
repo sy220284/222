@@ -51,3 +51,34 @@ class RecordLakeTests(unittest.TestCase):
                 new=evidence.store(db,"factor-lab",{**value,"source":"new"})
                 self.assertEqual(record_lake.query(db,new,"selected")["rows"],[])
                 self.assertEqual(evidence.load(db,new)["value"],{**value,"source":"new"})
+
+    def test_explicit_migration_preserves_old_research_receipt_and_is_idempotent(self):
+        import sqlite3
+        from alphastock import journal
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            w=Workspace(tmp)
+            value={"symbol":"600519.SH","as_of":"2024-03-31","rows":[{"day":"2024-03-01","title":"fixture"}]}
+            kind="corporate-events"
+            raw=evidence.canonical({"kind":kind,"value":value})
+            digest=sha256(raw.encode()).hexdigest()
+            with closing(evidence.connect(w.path)) as db,db:
+                db.execute("INSERT INTO evidence VALUES(?,?,?,?)",(digest,kind,"legacy",raw))
+                request=journal.begin(db,kind,{"ticker":"600519.SH"})
+                db.execute("INSERT INTO research_run(action,started_at,finished_at,status,request_digest,result_digest) VALUES(?,?,?,?,?,?)",
+                           (kind,journal.now(),journal.now(),"completed",request,digest))
+            before=invoke(w,"run-detail",{"id":1})
+            self.assertEqual(invoke(w,"storage-status",{})["structured"]["legacy_inline"],1)
+            with patch("alphastock.record_lake.read",side_effect=ValueError("校验失败")):
+                with self.assertRaisesRegex(ValueError,"校验失败"):invoke(w,"storage-migrate",{},desktop=True)
+            with closing(evidence.connect(w.path)) as db:
+                self.assertEqual(db.execute("SELECT body FROM evidence WHERE digest=?",(digest,)).fetchone()[0],raw)
+                with self.assertRaises(sqlite3.IntegrityError):db.execute("UPDATE evidence SET body='{}' WHERE digest=?",(digest,))
+            result=invoke(w,"storage-migrate",{},desktop=True)
+            self.assertTrue(result["complete"])
+            self.assertEqual(result["structured_migrated"],1)
+            self.assertEqual(invoke(w,"run-detail",{"id":1}),before)
+            self.assertEqual(invoke(w,"evidence-window",{"digest":digest,"section":"rows"})["rows"][0]["record"],value["rows"][0])
+            again=invoke(w,"storage-migrate",{},desktop=True)
+            self.assertEqual(again["structured_migrated"],0)
+            self.assertEqual(again["structured_verified"],1)

@@ -82,7 +82,10 @@ def publish(root,digest,kind,value,canonical):
                 for start in range(0,len(value[key]),2048):
                     batch=[(key,start+i,*columns(value,row),canonical(row))
                            for i,row in enumerate(value[key][start:start+2048])]
-                    db.executemany("INSERT INTO records VALUES (?,?,?,?,?,?)",batch)
+                    # DuckDB inserts an entire vector per statement.
+                    db.execute("""INSERT INTO records SELECT unnest(?::VARCHAR[]),unnest(?::BIGINT[]),
+                        unnest(?::VARCHAR[]),unnest(?::DATE[]),unnest(?::DATE[]),unnest(?::VARCHAR[])""",
+                        [list(col) for col in zip(*batch,strict=True)])
             db.sql("SELECT * FROM records ORDER BY section,ordinal").write_parquet(str(pending),compression="zstd")
         checksum=_file_hash(pending)
         os.replace(pending,_path(root,digest,checksum))
