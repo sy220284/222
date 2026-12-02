@@ -52,7 +52,7 @@ class Workbench:
         cfg=dict(configuration or {})
         if not set(cfg)<={"actions","execution"}:raise ValueError("未知回测配置")
         opts=dict(cfg.get("execution",{}))
-        if not set(opts)<={"capital","commission","stamp","slippage","max_open_participation","transfer"}:raise ValueError("未知撮合参数")
+        if not set(opts)<={"capital","commission","stamp","slippage","max_open_participation","transfer","dividend_tax_mode"}:raise ValueError("未知撮合参数")
         raw,s=self._pair(ticker,as_of)
         return run(raw,s,ma_cross(s,short,long),actions=[CorporateAction.from_payload(e) for e in cfg.get("actions",[])],**opts)
     def walkforward(self,ticker,as_of=None,train=120,test=30,configuration=None):

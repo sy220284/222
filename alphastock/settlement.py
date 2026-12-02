@@ -13,15 +13,17 @@ class CorporateAction:
     source: str=""
     payment_day: date|None=None
     listing_day: date|None=None
+    record_day: date|None=None
     def __post_init__(self):
         if type(self.day) is not date or not isinstance(self.source,str) or not self.source.strip() or not isfinite(self.cash_per_share) or self.cash_per_share<0 or not isfinite(self.share_multiplier) or self.share_multiplier<1:
             raise ValueError("公司行动须有明确除权日、来源及合法金额/送转比例；缩股另需专门结算")
+        if self.record_day is not None and (type(self.record_day) is not date or self.record_day>=self.day):raise ValueError("股权登记日必须早于除权日")
         for d in (self.payment_day,self.listing_day):
             if d is not None and (type(d) is not date or d<self.day):raise ValueError("到账日/上市日不能早于除权日")
     @classmethod
     def from_payload(cls,payload):
         values=dict(payload)
-        for key in ("day","payment_day","listing_day"):
+        for key in ("day","payment_day","listing_day","record_day"):
             if values.get(key) is not None:values[key]=date.fromisoformat(values[key])
         return cls(**values)
 
@@ -38,7 +40,7 @@ class SettlementBook:
         cash=money(quantity*event.cash_per_share)
         extra=Decimal(quantity)*(Decimal(str(event.share_multiplier))-1)
         if extra!=int(extra):raise ValueError("碎股现金结算未提供："+ticker)
-        entry={"symbol":ticker,"ex_day":str(event.day),"source":event.source}
+        entry={"symbol":ticker,"ex_day":str(event.day),"record_day":str(event.record_day) if event.record_day else None,"source":event.source}
         if cash:self.cash.append({**entry,"due":event.payment_day or event.day,"amount":cash})
         if extra:self.shares.append({**entry,"due":event.listing_day or event.day,"quantity":int(extra)})
         self.records.append({**entry,"type":"entitlement","cash_receivable":float(cash),
@@ -70,3 +72,9 @@ class SettlementBook:
     def summary(self):
         return {"cash_receivable":float(self.receivable_cash()),
                 "shares_receivable":{t:self.outstanding_shares(t) for t in sorted({r["symbol"] for r in self.shares})}}
+
+def validate_record_days(events,days):
+    previous={b:a for a,b in zip(days,days[1:])}
+    for e in events:
+        if e.record_day is not None and e.day in previous and previous[e.day]!=e.record_day:
+            raise ValueError("登记日与除权日前一个交易日不一致："+str(e.day))

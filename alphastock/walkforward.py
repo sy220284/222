@@ -29,7 +29,7 @@ def walkforward(raw,adjusted,train=120,test=30,parameters=((5,20),(10,30),(10,60
         candidates.append(("dsl",expr))
     if len(set(candidates))!=len(candidates):raise ValueError("候选策略重复")
     opts=dict(execution or {})
-    if not set(opts)<={"capital","commission","stamp","slippage","max_open_participation","transfer"}:raise ValueError("未知撮合参数")
+    if not set(opts)<={"capital","commission","stamp","slippage","max_open_participation","transfer","dividend_tax_mode"}:raise ValueError("未知撮合参数")
     if any(not isinstance(a,CorporateAction) for a in actions) or len({a.day for a in actions})!=len(actions) or any(a.day not in days for a in actions):
         raise ValueError("公司行动日期或类型无效")
     def slice_s(s,start,end):

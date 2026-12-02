@@ -5,10 +5,11 @@ from datetime import date
 from decimal import Decimal
 from math import isfinite
 from .rules import money,stamp_rate,buy_quantity,sell_quantity,quantity_grid,transfer_rate
-from .settlement import CorporateAction,SettlementBook
+from .settlement import CorporateAction,SettlementBook,validate_record_days
+from .dividend_tax import DividendTaxBook
 from .execution_fees import fill_fees,affordable_buy
 
-def rebalance(raw,adjusted,targets,capital=100000,commission=.0003,slippage=.001,participation=None,actions=None,transfer=None):
+def rebalance(raw,adjusted,targets,capital=100000,commission=.0003,slippage=.001,participation=None,actions=None,transfer=None,dividend_tax_mode="gross"):
     if not raw or set(raw)!=set(adjusted) or not isfinite(capital) or capital<=0 or not 0<=commission<1 or not 0<=slippage<1:
         raise ValueError("组合或费用参数无效")
     if participation is not None and not 0<participation<=1:raise ValueError("成交参与率无效")
@@ -31,6 +32,10 @@ def rebalance(raw,adjusted,targets,capital=100000,commission=.0003,slippage=.001
             if not isinstance(e,CorporateAction) or e.day not in days or (t,e.day) in events:raise ValueError("公司行动日期重复或无效")
             events[t,e.day]=e
     if transfer is not None and not 0<=transfer<1:raise ValueError("过户费率无效")
+    tax=DividendTaxBook(dividend_tax_mode)
+    for t,values in (actions or {}).items():
+        validate_record_days(values,days)
+        for e in values:tax.validate_event(t,e)
     cash=money(capital);pos=dict.fromkeys(symbols,0);fills=[];nav=[];book=SettlementBook();pending=None
     for i,day in enumerate(days):
         bars={t:raw[t].bars[i] for t in symbols}
@@ -40,7 +45,8 @@ def rebalance(raw,adjusted,targets,capital=100000,commission=.0003,slippage=.001
                 a=adjusted[t].bars
                 ratio=(a[i].close/b.close)/(a[i-1].close/prev.close)
                 if abs(ratio-1)>.0005 and (t,day) not in events:raise ValueError("持仓公司行动缺少结算证据："+t+" "+str(day))
-            if (t,day) in events:book.entitlement(t,events[t,day],pos[t])
+            if (t,day) in events:
+                tax.entitlement(t,events[t,day],pos[t]);book.entitlement(t,events[t,day],pos[t])
         cash+=book.settle(day,pos)
         if pending is not None:
             # Rebalance target share quantities are computed once from today's raw opens.
@@ -68,10 +74,12 @@ def rebalance(raw,adjusted,targets,capital=100000,commission=.0003,slippage=.001
                     if side=="buy" and not reason:
                         q=affordable_buy(t,q,cash,price,fee)
                     if not q:reason=reason or "LOT_OR_CASH_OR_LIQUIDITY"
-                    if not reason and side=="sell" and cash+price*q<fee(q).total:reason="INSUFFICIENT_FEE_CASH"
+                    if not reason and side=="sell" and cash+price*q<fee(q).total+tax.quote(t,day,q):reason="INSUFFICIENT_FEE_CASH"
                     if reason:fills.append({"day":str(day),"symbol":t,"side":side,"status":"rejected","reason":reason});continue
-                    cost=fee(q);cash+=price*q-cost.total if side=="sell" else -price*q-cost.total;pos[t]+= -q if side=="sell" else q
-                    fills.append({"day":str(day),"symbol":t,"side":side,"status":"filled","quantity":q,"price":float(price),**cost.payload(),
+                    cost=fee(q);dividend_tax=tax.sell(t,day,q) if side=="sell" else Decimal(0)
+                    if side=="buy":tax.buy(t,day,q)
+                    cash+=price*q-cost.total-dividend_tax if side=="sell" else -price*q-cost.total;pos[t]+= -q if side=="sell" else q
+                    fills.append({"day":str(day),"symbol":t,"side":side,"status":"filled","quantity":q,"price":float(price),**cost.payload(),"dividend_tax":float(dividend_tax),
                                   "target_delta":abs(delta),"unfilled_target_shares":abs(delta)-q})
             # Each decision executes on one next session only. A later close may issue a new decision.
             pending=None
@@ -80,8 +88,8 @@ def rebalance(raw,adjusted,targets,capital=100000,commission=.0003,slippage=.001
         if day in targets:pending=targets[day]
     peak=capital;dd=0
     for row in nav:peak=max(peak,row["equity"]);dd=min(dd,row["equity"]/peak-1)
-    return {"cash":float(cash),"positions":pos,"orders":fills,"equity":nav,"net_return":nav[-1]["equity"]/capital-1,"max_drawdown":dd,"corporate_actions":book.records,**book.summary(),
-            "assumptions":{"execution":"previous close weights, next open, sell before buy","participation":participation,"commission":commission,"transfer":transfer if transfer is not None else "date_versioned","slippage":slippage,"limitations":["单次目标仅执行下一交易日；拒单不会跨日暗中补单","无开盘量限制时为无限流动性研究假设","只支持已明确权益与到账日期的公司行动；收益未扣个人红利所得税"]}}
+    return {"cash":float(cash),"positions":pos,"orders":fills,"equity":nav,"net_return":nav[-1]["equity"]/capital-1,"max_drawdown":dd,"corporate_actions":book.records,**book.summary(),**tax.summary(),
+            "assumptions":{"execution":"previous close weights, next open, sell before buy","participation":participation,"commission":commission,"transfer":transfer if transfer is not None else "date_versioned","slippage":slippage,"limitations":["单次目标仅执行下一交易日；拒单不会跨日暗中补单","无开盘量限制时为无限流动性研究假设","只支持已明确权益与到账日期的公司行动；gross不扣个人股息税；个人现金红利税模式仅支持明确现金分红"]}}
 
 def from_payload(workbench,args):
     t={date.fromisoformat(k):v for k,v in args["targets"].items()}
