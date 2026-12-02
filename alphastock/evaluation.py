@@ -64,3 +64,38 @@ def statistics(db):
     return {k:{"count":len(v),"direction_accuracy":sum(r["direction_correct"] for r in v)/len(v),
                "interval_coverage":sum(r["interval_covered"] for r in v)/len(v),
                "mae_to_midpoint":sum(abs(r["error_to_midpoint"]) for r in v)/len(v)} for k,v in groups.items()}
+
+def review_outcomes(db, limit=100):
+    if type(limit) is not int or not 1 <= limit <= 500:
+        raise ValueError("预测复盘数量须为1—500")
+    records = db.execute("""
+        SELECT p.id,p.ticker,p.model,p.horizon,p.basis,p.reference,p.lower,p.upper,p.direction,o.id,o.result
+        FROM prediction AS p JOIN outcome AS o ON o.id=(
+            SELECT max(id) FROM outcome WHERE prediction_id=p.id
+        ) ORDER BY o.id DESC LIMIT ?
+    """, (limit,)).fetchall()
+    groups, rows = {}, []
+    for ident,ticker,model,horizon,basis,ref,lo,hi,direction,outcome_id,body in records:
+        outcome = json.loads(body)
+        close = outcome["actual_close"]
+        actual = "up" if close > ref else "down" if close < ref else "flat"
+        interval = "below" if close < lo else "above" if close > hi else "inside"
+        error, baseline = abs(close - (lo + hi) / 2), abs(close - ref)
+        key = (model, horizon, basis, outcome["classification"])
+        group = groups.setdefault(key, {"count":0,"direction_misses":0,"below_interval":0,"above_interval":0,
+                                        "absolute_error":0.0,"baseline_absolute_error":0.0})
+        group["count"] += 1
+        group["direction_misses"] += actual != direction
+        group["below_interval"] += interval == "below"
+        group["above_interval"] += interval == "above"
+        group["absolute_error"] += error
+        group["baseline_absolute_error"] += baseline
+        rows.append({"prediction_id":ident,"outcome_id":outcome_id,"ticker":ticker,"model":model,"horizon":horizon,
+                     "basis":basis,"classification":outcome["classification"],"date":outcome["date"],
+                     "predicted_direction":direction,"actual_direction":actual,"interval":interval,
+                     "actual_close":close,"absolute_error":error,"flat_baseline_error":baseline})
+    summary = [{"model":key[0],"horizon":key[1],"basis":key[2],"classification":key[3],**values,
+                "mae":values["absolute_error"]/values["count"],
+                "baseline_mae":values["baseline_absolute_error"]/values["count"]}
+               for key,values in sorted(groups.items())]
+    return {"rows":rows,"summary":summary,"scope":"最近已核验预测，历史回填与当时记录分开统计"}

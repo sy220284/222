@@ -11,6 +11,8 @@ dependencies = []
 
 [project.scripts]
 alphastock = "alphastock.cli:main"
+alphastock-desktop = "alphastock.launchers:desktop"
+alphastock-agent = "alphastock.launchers:agent"
 
 [tool.setuptools.packages.find]
 include = ["alphastock*"]

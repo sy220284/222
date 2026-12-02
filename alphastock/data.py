@@ -78,7 +78,15 @@ class CNEquity:
         if offset!=total:raise ValueError("数据集不完整")
         return {"dataset":name,"start":start.isoformat(),"as_of":end.isoformat(),"history_mode":mode,"rows":rows,"source":"CNEquity:"+name}
     def execution_pair(self,ticker,start,end):
+        from .domain import finite_number
+
+        ticker=symbol(ticker)
         raw=self.bars(ticker,"raw",start,end);adj=self.bars(ticker,"hfq",start,end)
+        if (raw.ticker!=ticker or adj.ticker!=ticker or raw.basis!="raw" or adj.basis!="hfq"
+                or raw.as_of!=end or adj.as_of!=end or raw.dataset_version!=adj.dataset_version
+                or raw.missing_suspended_sessions!=adj.missing_suspended_sessions
+                or [(b.day,b.volume) for b in raw.bars]!=[(b.day,b.volume) for b in adj.bars]):
+            raise ValueError("原始价与后复权行情的日期、股数或数据版本不一致")
         def indexed(name):
             rows=self.dataset(name,[ticker],start,end)["rows"];out={}
             for r in rows:
@@ -92,9 +100,19 @@ class CNEquity:
             st=status.get(b.day);band=bands.get(b.day)
             if not st or type(st.get("is_trading")) is not bool:
                 raise ValueError("缺少历史交易状态："+str(b.day))
-            if st["is_trading"] and (not band or band.get("up_limit") is None or band.get("down_limit") is None):
-                raise ValueError("缺少实际涨跌停价（无限价例外需要独立证据）："+str(b.day))
-            bars.append(replace(b,suspended=not st["is_trading"],limit_up=band.get("up_limit") if band else None,limit_down=band.get("down_limit") if band else None))
+            trading=st["is_trading"]
+            if (b.suspended is not None and b.suspended==trading) or (not trading and b.volume):
+                raise ValueError("历史交易状态与原始价快照冲突："+str(b.day))
+            if b.opening_volume is not None and b.opening_volume>b.volume:
+                raise ValueError("开盘成交股数超过全天成交股数："+str(b.day))
+            upper=band.get("up_limit") if band else None
+            lower=band.get("down_limit") if band else None
+            if trading:
+                if not (finite_number(upper) and finite_number(lower)):
+                    raise ValueError("缺少实际涨跌停价（无限价例外需要独立证据）："+str(b.day))
+                if lower<=0 or upper<lower or b.high>upper+.00001 or b.low<lower-.00001:
+                    raise ValueError("实际涨跌停价与原始价格区间冲突："+str(b.day))
+            bars.append(replace(b,suspended=not trading,limit_up=upper,limit_down=lower))
         return replace(raw,bars=tuple(bars),source="CNEquity:daily_bars+trading_status+limit_prices"),adj
     def fundamentals(self,ticker,as_of,items=None):
         from .providers import _completed

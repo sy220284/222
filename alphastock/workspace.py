@@ -6,7 +6,7 @@ from threading import RLock
 import os
 from .domain import Series,Bar
 from .data import csv_text,CNEquity,baostock_series
-from . import evidence,evaluation,providers,marketdata,journal,data_cache
+from . import evidence,evaluation,providers,marketdata,journal,data_cache,research_job
 from .service import Workbench
 from .provenance import CONTRACT_VERSION
 
@@ -31,6 +31,7 @@ class Workspace:
             with db: db.execute("CREATE TABLE IF NOT EXISTS active_series(ticker TEXT NOT NULL,basis TEXT NOT NULL,digest TEXT NOT NULL REFERENCES evidence(digest),PRIMARY KEY(ticker,basis))")
             journal.init(db)
             data_cache.init(db)
+            research_job.init(db)
         if initial or raw:self.save([*(initial or {}).values(),*(raw or {}).values()])
     def save(self,series):
         with self.lock,closing(evidence.connect(self.path)) as db:
@@ -54,6 +55,10 @@ class Workspace:
         return Workbench({t:s for (t,b),s in ds.items() if b==basis and s.asset_type=="stock"},{t:s for (t,b),s in ds.items() if b=="raw" and s.asset_type=="stock"},{t:s for (t,b),s in ds.items() if s.asset_type=="index"})
     def dispatch(self,name,args):
         if not isinstance(args,dict) or not isinstance(name,str):raise ValueError("操作或参数无效")
+        if name=="task-submit":return research_job.submit(self.path,args["action"],args["arguments"],args.get("timeout_seconds",180))
+        if name=="task-status":return research_job.status(self.path,args["id"],args.get("include_result",False))
+        if name=="task-cancel":return research_job.cancel(self.path,args["id"])
+        if name=="task-resume":return research_job.resume(self.path,args["id"])
         with self.lock:
             if name=="history":
                 with closing(evidence.connect(self.path)) as db:return journal.history(db,args.get("limit",50),args.get("before"))
@@ -237,6 +242,8 @@ class Workspace:
                 return catalog(self.root)
             if name=="predictions":
                 with closing(evaluation.connect(self.ledger)) as db:return {"records":evaluation.list_predictions(db),"statistics":evaluation.statistics(db)}
+            if name=="prediction-review":
+                with closing(evaluation.connect(self.ledger)) as db:return evaluation.review_outcomes(db,a.get("limit",100))
             if name in ("quotes","sectors","concepts","breadth"):
                 return {"quotes":providers.quotes,"sectors":providers.sector_snapshot,"concepts":marketdata.concepts,"breadth":marketdata.breadth}[name]()
             if name=="members":return marketdata.members(a["board"],a.get("kind","industry"))
@@ -285,6 +292,9 @@ class Workspace:
             if name=="minute-strategy":
                 from .minute_strategy import run
                 return run(a)
+            if name=="portfolio-review":
+                from .portfolio_review import from_run
+                return from_run(self.path,a.get("id"),a.get("task_id"))
             if name=="vibe":
                 from .vibe import query
                 return query(a["tool"],a.get("arguments",{}))

@@ -26,6 +26,12 @@ TOOLS=[
 ]
 
 WORKSPACE_TOOLS=[
+ {"name":"task-submit","description":"显式启动有时间预算的本地研究任务","inputSchema":_schema({"action":S,"arguments":O,"timeout_seconds":I},["action","arguments"])},
+ {"name":"task-status","description":"读取研究任务进度、结果摘要或结果","inputSchema":_schema({"id":I,"include_result":B},["id"])},
+ {"name":"task-cancel","description":"取消指定本地研究任务","inputSchema":_schema({"id":I},["id"])},
+ {"name":"task-resume","description":"使用原冻结输入重新运行可恢复的任务","inputSchema":_schema({"id":I},["id"])},
+ {"name":"portfolio-review","description":"基于已归档的组合或分钟回测对照持仓、权益及逐证券盈亏，提供 id 或 task_id","inputSchema":_schema({"id":I,"task_id":I})},
+ {"name":"prediction-review","description":"按模型、周期及口径归因预测方向、区间误差并对照持平基准","inputSchema":_schema({"limit":I})},
  {"name":"valuation-calc","description":"Vibe-Research原生估值与财务公式（function与arguments）；包括PE、PEG、TTM、财报反应、技术指标、筹码","inputSchema":_schema({"function":S,"arguments":{"type":"object"}},["function","arguments"])},
  {"name":"financial-analysis","description":"真实累计财务、单季、TTM、同比和环比，独立核对披露日期","inputSchema":_schema({"ticker":S,"as_of":S,"years":I},["ticker","as_of"])},
  {"name":"industry-events","description":"上游产业卡口事件识别，保留公告、新闻来源与原始证据","inputSchema":_schema({"ticker":S,"start":S,"as_of":S},["ticker","start","as_of"])},

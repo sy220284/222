@@ -24,8 +24,8 @@ def safe_args(value):
     if isinstance(value,list):return [safe_args(v) for v in value]
     return value
 
-def begin(db,action,args):
-    active=[{"symbol":t,"basis":b,"digest":d} for t,b,d in db.execute("SELECT ticker,basis,digest FROM active_series ORDER BY ticker,basis")]
+def begin(db,action,args,*,include_series=True):
+    active=[{"symbol":t,"basis":b,"digest":d} for t,b,d in db.execute("SELECT ticker,basis,digest FROM active_series ORDER BY ticker,basis")] if include_series else []
     return evidence.store(db,"run_request",{"action":action,"arguments":safe_args(args),"input_series":active,"runtime":runtime_identity()})
 
 def finish(db,action,started,request,result=None,error=None):

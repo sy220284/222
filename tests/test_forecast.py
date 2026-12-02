@@ -2,7 +2,7 @@ import unittest
 from datetime import date,timedelta
 from alphastock.domain import Bar,Series
 from alphastock.forecast import historical_distribution
-from alphastock.evaluation import connect,record,persist_outcome,list_predictions
+from alphastock.evaluation import connect,record,persist_outcome,list_predictions,review_outcomes
 from alphastock.vibe import query,agent_config
 
 class TestForecast(unittest.TestCase):
@@ -21,6 +21,13 @@ class TestForecast(unittest.TestCase):
             self.assertEqual(out["classification"],"historical_research")
             self.assertEqual(list_predictions(db)[0]["id"],ident)
             self.assertEqual(db.execute("SELECT count(*) FROM outcome").fetchone()[0],1)
+            latest=persist_outcome(db,ident,self.s)
+            review=review_outcomes(db)
+            self.assertEqual(review["rows"][0]["outcome_id"],latest["outcome_id"])
+            self.assertEqual(review["rows"][0]["actual_direction"],"up")
+            self.assertEqual(review["summary"][0]["count"],1)
+            self.assertEqual(review["summary"][0]["classification"],"historical_research")
+            self.assertAlmostEqual(review["summary"][0]["baseline_mae"],.05)
         finally: db.close()
     def test_no_write_tool(self):
         with self.assertRaises(ValueError): query("run_swarm",{})
