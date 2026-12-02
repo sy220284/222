@@ -17,8 +17,8 @@ def run(payload):
     strategy = payload["strategy"]
     if not isinstance(strategy, dict):
         raise ValueError("分钟策略须为对象")
-    configured = bool(strategy.keys() & {"buy_conditions", "sell_conditions", "buy_rank"})
-    allowed = {"quantity", "buy_conditions", "sell_conditions", "buy_rank"} if configured else {
+    configured = bool(strategy.keys() & {"buy_conditions", "sell_conditions", "buy_rank", "buy_daily_conditions"})
+    allowed = {"quantity", "buy_conditions", "sell_conditions", "buy_rank", "buy_daily_conditions"} if configured else {
         "quantity", "buy_signal", "sell_signal"}
     if strategy.keys() - allowed:
         raise ValueError("分钟策略字段无效，预设信号和条件模式须分别使用")
@@ -49,8 +49,10 @@ def run(payload):
                 raise ValueError(f"{ticker} {day} 缺少开盘或连续分钟，不能计算日内累计均价")
             previous_end = clock(bar.end).time()
     references = _previous_closes(payload.get("previous_closes", []),bars)
+    from .minute_daily_gate import evaluate_gate
+    daily_filter=evaluate_gate(bars,strategy,payload.get("daily_history"))
     if configured:
-        hits, orders, screening = _configured_orders(bars, strategy, quantity,references)
+        hits, orders, screening = _configured_orders(bars, strategy, quantity,references,daily_filter)
         settings = dict(strategy)
     else:
         hits, orders = _orders(bars, buy_signal, sell_signal, quantity)
@@ -65,6 +67,7 @@ def run(payload):
         "input_rows": len(bars),
         **({"previous_closes":payload["previous_closes"]} if references else {}),
         **({"screening": screening} if configured else {}),
+        **({"daily_filter": list(daily_filter.values())} if daily_filter is not None else {}),
     }
 
 
@@ -148,7 +151,7 @@ def _edge_rows(bars,rules,references=None):
     for row in evaluated.iter_rows(named=True):
         yield lookup[row["symbol"],row["datetime"]],row
 
-def _configured_orders(bars, strategy, quantity,references=None):
+def _configured_orders(bars, strategy, quantity,references=None,daily_filter=None):
     from .intraday_rules import conditions, ranking
     raw_rules={side:strategy.get(f"{side}_conditions",[]) for side in ("buy","sell")}
     rules={side:conditions(rule) for side,rule in raw_rules.items()}
@@ -169,7 +172,8 @@ def _configured_orders(bars, strategy, quantity,references=None):
     candidates.sort(key=lambda c: (c[0], c[1], c[2].ticker))
     for (end, side), group in groupby(candidates, key=lambda c: (c[0], c[1])):
         batch = list(group)
-        eligible = [c for c in batch if (c[2].ticker, end.date(), side) not in emitted]
+        eligible = [c for c in batch if (c[2].ticker, end.date(), side) not in emitted
+                    and (side!="buy" or daily_filter is None or daily_filter[c[2].ticker,end.date()]["matched"] is True)]
         selection_rule = rank if side == "buy" else None
         if selection_rule:
             field, direction, limit = selection_rule
@@ -183,6 +187,8 @@ def _configured_orders(bars, strategy, quantity,references=None):
                 status = "selected"
             elif (bar.ticker, end.date(), side) in emitted:
                 status = "already_submitted"
+            elif side=="buy" and daily_filter is not None and daily_filter[bar.ticker,end.date()]["matched"] is not True:
+                status = "daily_filter_"+daily_filter[bar.ticker,end.date()]["status"]
             elif rank_value is None:
                 status = "missing_rank_feature"
             else:

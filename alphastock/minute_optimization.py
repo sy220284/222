@@ -60,15 +60,20 @@ def optimize(payload):
         by_day[clock(b.end).date()].append(row)
     for rows in by_day.values():
         rows.sort(key=lambda r:(r["ticker"],clock(datetime.fromisoformat(r["end"]))))
+    needs_daily=any("buy_daily_conditions" in s for s in [payload["strategy"],*candidates])
+    from .minute_daily_gate import frozen_window
+    if needs_daily!=(payload.get("daily_history") is not None):
+        raise ValueError("分钟优化日线筛选与冻结历史配置不一致")
     def subset(start,end):
         selected=set(days[start:end])
         return {"bars":[r for d in days[start:end] for r in by_day[d]],
                 "parameters":payload.get("parameters",{}),
                 "actions":{t:[e for e in rows if date.fromisoformat(e["day"]) in selected]
                            for t,rows in payload.get("actions",{}).items()},
-                "previous_closes":[r for r in refs if date.fromisoformat(r["trade_date"]) in selected]}
+                "previous_closes":[r for r in refs if date.fromisoformat(r["trade_date"]) in selected],
+                **({"daily_history":frozen_window(payload["daily_history"],days[start:end])} if needs_daily else {})}
     def execute(data,strategy):
-        return run({**data,"strategy":strategy})
+        return run({**{k:v for k,v in data.items() if k!="daily_history" or "buy_daily_conditions" in strategy},"strategy":strategy})
     def assess(start,end):
         training=subset(start-train,start)
         scores=[]

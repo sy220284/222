@@ -2,7 +2,7 @@ name: P6公开历史分钟源独立实证
 on:
   push:
     branches: ['integration/**']
-    paths: ['.github/workflows/p6-minute-source.yml','scripts/probe_minute_snapshot.py','scripts/probe_ranked_minute.py','alphastock/minute_snapshot.py','alphastock/minute.py','alphastock/minute_strategy.py','alphastock/intraday_rules.py','alphastock/vendor/tsp_intraday_features.py','tests/test_upstream_workflows.py','alphastock/local_research.py','alphastock/series_store.py','alphastock/settlement.py','alphastock/dividend_tax.py','alphastock/vendor/tsp_intraday_signals.py','tests/test_p6_minute_causality.py','alphastock/minute_optimization.py','scripts/probe_minute_optimization.py','tests/test_p6_minute_optimization.py','alphastock/contracts.py']
+    paths: ['.github/workflows/p6-minute-source.yml','scripts/probe_minute_snapshot.py','scripts/probe_ranked_minute.py','alphastock/minute_snapshot.py','alphastock/minute.py','alphastock/minute_strategy.py','alphastock/intraday_rules.py','alphastock/vendor/tsp_intraday_features.py','tests/test_upstream_workflows.py','alphastock/local_research.py','alphastock/series_store.py','alphastock/settlement.py','alphastock/dividend_tax.py','alphastock/vendor/tsp_intraday_signals.py','tests/test_p6_minute_causality.py','alphastock/minute_optimization.py','scripts/probe_minute_optimization.py','tests/test_p6_minute_optimization.py','alphastock/contracts.py','alphastock/minute_daily_gate.py','alphastock/daily_signals.py','alphastock/vendor/tsp_daily_overlay.py','tests/test_minute_daily_gate.py']
   workflow_dispatch:
 permissions:
   contents: read
@@ -18,6 +18,7 @@ jobs:
       - run: python -m pip install -e '.[data,intraday]' pyarrow
       - run: python -m unittest discover -s tests -p 'test_p6*.py' -v
       - run: python -m unittest discover -s tests -p 'test_upstream_workflows.py' -v
+      - run: python -m unittest discover -s tests -p 'test_minute_daily_gate.py' -v
       - run: python -u scripts/probe_ranked_minute.py --checkpoint "$RUNNER_TEMP/p6-ranked-minute"
       - run: python -u scripts/probe_minute_snapshot.py --checkpoint "$RUNNER_TEMP/p6-snapshot"
       - run: python -u scripts/probe_minute_optimization.py --checkpoint "$RUNNER_TEMP/p6-ranked-minute"
