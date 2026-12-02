@@ -28,3 +28,19 @@ class TestTaskManifest(unittest.TestCase):
             self.assertNotIn("import_csv",names(w))
             self.assertIn("fetch_daily",names(Workspace(root,allow_data_mcp=True)))
             self.assertNotIn("deepseek-research",names(Workspace(root,allow_data_mcp=True)))
+
+    def test_invalid_task_arguments_rejected_before_enqueue(self):
+        with tempfile.TemporaryDirectory() as root:
+            w=Workspace(root)
+            cases=[("analyze",{}),("analyze",{"ticker":True}),
+                   ("analyze",{"ticker":"600519.SH","unexpected":1}),
+                   ("deepseek-research",{"ticker":"600519.SH"}),
+                   ("factor-research",{"expressions":["rate(close,5)"],"horizon":True})]
+            for action,args in cases:
+                with self.subTest(action=action,args=args),self.assertRaises(ValueError):
+                    w.dispatch("task-submit",{"action":action,"arguments":args})
+            self.assertEqual(w.dispatch("task-list",{})["rows"],[])
+            from alphastock.contracts import tools_for,task_tools
+            action=next(t for t in tools_for(w) if t["name"]=="task-submit")
+            self.assertEqual(set(action["inputSchema"]["properties"]["action"]["enum"]),
+                             {t["name"] for t in task_tools()})

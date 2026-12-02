@@ -99,6 +99,7 @@ CLOUD_TOOLS=[
 
 def _matches(schema,value):
     kind=schema["type"]
+    if "enum" in schema and value not in schema["enum"]:return False
     if kind=="array":
         return isinstance(value,list) and all(_matches(schema["items"],item) for item in value)
     if kind=="number":
@@ -138,12 +139,27 @@ def tools_for(workbench,*,desktop=False):
         if desktop or getattr(workbench,"allow_cloud_mcp",False):
             tools+=deepcopy(CLOUD_TOOLS)
         if desktop:tools+=deepcopy(DESKTOP_TOOLS)
-        for tool in tools:
-            props=tool["inputSchema"]["properties"]
-            if tool["name"] in PRICE_ACTIONS:props["basis"]=S
-            if tool["name"] in {"market-session","market-window","theme-session"}:
-                props.update(source=S,refresh=B)
-            if tool["name"]=="research" and desktop:props.update(interpret=B,mode=S)
+        _workspace_fields(tools,desktop=desktop)
+    return tools
+
+def _workspace_fields(tools,*,desktop=False):
+    for tool in tools:
+        props=tool["inputSchema"]["properties"]
+        if tool["name"] in PRICE_ACTIONS:props["basis"]=S
+        if tool["name"] in {"market-session","market-window","theme-session"}:
+            props.update(source=S,refresh=B)
+        if tool["name"]=="research" and desktop:props.update(interpret=B,mode=S)
+        if tool["name"]=="task-submit":
+            from .research_job import ALLOWED
+            props["action"]={"type":"string","enum":sorted(ALLOWED)}
+
+def task_tools():
+    """The exact contract of allowed local computations; no provider writes or cloud tools."""
+    from copy import deepcopy
+    from .research_job import ALLOWED
+    tools=deepcopy([tool for tool in TOOLS+WORKSPACE_TOOLS+READ_TOOLS if tool["name"] in ALLOWED])
+    if {t["name"] for t in tools}!=ALLOWED:raise RuntimeError("任务操作契约不完整")
+    _workspace_fields(tools)
     return tools
 
 def validate(available,name,args):

@@ -157,7 +157,9 @@ def listing(path,limit=30,before=None):
 
 def submit(path, action, args, timeout=180):
     if not isinstance(action, str) or action not in ALLOWED or not isinstance(args, dict):
-        raise ValueError("任务只开放本地滚动回测、组合回测、分钟策略和因子研究")
+        raise ValueError("任务只开放本地研究白名单中的操作")
+    from .contracts import task_tools,validate
+    validate(task_tools(),action,args)
     if type(timeout) is not int or not 5 <= timeout <= 600:
         raise ValueError("任务时间预算须为5—600秒")
     if journal.safe_args(args) != args or len(evidence.canonical(args).encode()) > MAX_INPUT:
@@ -282,7 +284,9 @@ def execute(path, ident, temporary):
     # Read immutable source objects in place. No copying full datasets or changing active references.
     worker = Workspace(Path(path).parent)
     worker._active_snapshot=snapshot
-    result = worker._dispatch(frozen["action"], frozen["arguments"])
+    from .contracts import task_tools,validate
+    args=validate(task_tools(),frozen["action"],frozen["arguments"])
+    result = worker._dispatch(frozen["action"], args)
     sys.stdout.write(evidence.canonical(result))
 
 
