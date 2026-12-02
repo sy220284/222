@@ -77,3 +77,14 @@ class TestWalkforward(unittest.TestCase):
             via=invoke(work,"backtest",{"ticker":a.ticker,"configuration":config})
             self.assertEqual(via["orders"],direct["orders"])
             self.assertEqual(via["equity"],direct["equity"])
+
+    def test_corporate_action_at_fold_boundary_validated_with_previous_day(self):
+        r,a=pair();day=r.bars[20].day
+        raw=replace(r,bars=tuple(replace(b,open=b.open/2,high=b.high/2,low=b.low/2,close=b.close/2,
+                            limit_up=b.limit_up/2,limit_down=b.limit_down/2) if b.day>=day else b for b in r.bars))
+        opts={"train":20,"test":10,"parameters":[(2,5)],"execution":{"slippage":0}}
+        valid=CorporateAction(day,0,2,"fixture")
+        result=walkforward(raw,a,actions=[valid],**opts)
+        self.assertEqual(result["folds"][0]["test_start"],str(day))
+        with self.assertRaisesRegex(ValueError,"复权因子不一致"):
+            walkforward(raw,a,actions=[CorporateAction(day,0,1.5,"fixture")],**opts)

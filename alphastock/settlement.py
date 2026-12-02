@@ -37,7 +37,7 @@ class SettlementBook:
         if self.outstanding_shares(ticker):
             raise ValueError("前次送转股尚未上市，连续公司行动需要独立权益证据："+ticker)
         if not quantity:return
-        cash=money(quantity*event.cash_per_share)
+        cash=money(Decimal(quantity)*Decimal(str(event.cash_per_share)))
         extra=Decimal(quantity)*(Decimal(str(event.share_multiplier))-1)
         if extra!=int(extra):raise ValueError("碎股现金结算未提供："+ticker)
         entry={"symbol":ticker,"ex_day":str(event.day),"record_day":str(event.record_day) if event.record_day else None,"source":event.source}
@@ -78,3 +78,40 @@ def validate_record_days(events,days):
     for e in events:
         if e.record_day is not None and e.day in previous and previous[e.day]!=e.record_day:
             raise ValueError("登记日与除权日前一个交易日不一致："+str(e.day))
+
+
+def validate_action_step(ticker,previous_raw,raw,previous_adjusted,adjusted,event):
+    """Reconcile cash/bonus/transfer terms to the observed adjustment-factor step.
+
+    Use the same research precision as the historical provider audit. This is
+    a consistency check, not proof of payment, entitlement or exchange terms.
+    The first observed session has no previous price and is checked by callers
+    with the full input history whenever available.
+    """
+    if raw.day!=adjusted.day or previous_raw.day!=previous_adjusted.day:
+        raise ValueError("原始与复权行情日期不一致")
+    ratio=(adjusted.close/raw.close)/(previous_adjusted.close/previous_raw.close)
+    if event is None:
+        if abs(ratio-1)>.0005:
+            raise ValueError("复权因子变化未获公司行动证据："+ticker+" "+str(raw.day))
+        return
+    if event.day!=raw.day:
+        raise ValueError("公司行动与复权变化日期不一致")
+    reference=(previous_raw.close-event.cash_per_share)/event.share_multiplier
+    if reference<=0 or abs(ratio/(previous_raw.close/reference)-1)>.002:
+        raise ValueError("公司行动金额/比例与复权因子不一致："+ticker+" "+str(raw.day))
+
+
+def validate_declared_actions(raw,adjusted,events):
+    """Check every declared event, even when the strategy holds no shares."""
+    days=[b.day for b in raw.bars]
+    if raw.ticker!=adjusted.ticker or days!=[b.day for b in adjusted.bars]:
+        raise ValueError("原始与复权行情身份或日期不一致")
+    by={e.day:e for e in events}
+    if len(by)!=len(events) or not set(by)<=set(days):
+        raise ValueError("公司行动日期重复或不在交易日序列")
+    validate_record_days(events,days)
+    for i in range(1,len(days)):
+        if days[i] in by:
+            validate_action_step(raw.ticker,raw.bars[i-1],raw.bars[i],
+                                 adjusted.bars[i-1],adjusted.bars[i],by[days[i]])

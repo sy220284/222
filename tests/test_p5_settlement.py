@@ -36,3 +36,23 @@ class TestSettlement(unittest.TestCase):
         self.assertEqual(transfer_rate("600519.SH",date(2022,4,29)),Decimal("0.00001"))
         self.assertEqual(transfer_rate("600519.SH",date(2022,4,28)),Decimal("0.00002"))
         with self.assertRaises(ValueError):CorporateAction(date(2024,1,2),1,1,"issuer",date(2024,1,1))
+
+    def test_wrong_terms_rejected_by_all_daily_entry_points(self):
+        from alphastock.p5_cost import check_action_coverage
+        days,raw,adj=self.sample();t=raw.ticker
+        for event in (CorporateAction(days[2],.5,1,"fixture"),
+                      CorporateAction(days[2],0,1.2,"fixture"),
+                      CorporateAction(days[3],1,1,"fixture")):
+            with self.subTest(event=event):
+                with self.assertRaisesRegex(ValueError,"复权因子不一致"):
+                    run(raw,adj,{days[0]:0},actions=[event])
+                with self.assertRaisesRegex(ValueError,"复权因子不一致"):
+                    rebalance({t:raw},{t:adj},{days[0]:{}},actions={t:[event]})
+                with self.assertRaisesRegex(ValueError,"复权因子不一致"):
+                    check_action_coverage(raw,adj,[event])
+
+    def test_decimal_entitlement_half_cent(self):
+        from alphastock.settlement import SettlementBook
+        b=SettlementBook();d=date(2024,1,2)
+        b.entitlement("600519.SH",CorporateAction(d,.145,1,"fixture"),7)
+        self.assertEqual(b.receivable_cash(),Decimal("1.02"))

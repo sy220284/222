@@ -3,7 +3,7 @@ from collections import defaultdict
 from datetime import date
 from math import isfinite
 from decimal import Decimal
-from .settlement import CorporateAction,validate_record_days
+from .settlement import CorporateAction,validate_declared_actions,validate_action_step
 from .p5_validation import frozen_inputs,cost_benchmark,digest
 from .evidence import series_payload
 from .model_registry import admission
@@ -50,19 +50,12 @@ def corporate_events(payload,ticker,start,end,provider="CNEquity"):
 
 def check_action_coverage(raw,adjusted,events):
     """Audit all securities, not only those that the strategy happened to own."""
-    if [b.day for b in raw.bars]!=[b.day for b in adjusted.bars]:raise ValueError("原始与复权行情日期不一致")
-    validate_record_days(events,[b.day for b in raw.bars])
+    validate_declared_actions(raw,adjusted,events)
     by={e.day:e for e in events}
     for i in range(1,len(raw.bars)):
-        prev,b=raw.bars[i-1:i+1];p,a=adjusted.bars[i-1:i+1]
-        ratio=(a.close/b.close)/(p.close/prev.close)
-        e=by.get(b.day)
-        if e is None:
-            if abs(ratio-1)>.0005:raise ValueError("复权因子变化未获公司行动证据："+raw.ticker+" "+str(b.day))
-        else:
-            ref=(prev.close-e.cash_per_share)/e.share_multiplier
-            if ref<=0 or abs(ratio/(prev.close/ref)-1)>.002:
-                raise ValueError("公司行动金额/比例与复权因子不一致："+raw.ticker+" "+str(b.day))
+        if raw.bars[i].day not in by:
+            validate_action_step(raw.ticker,raw.bars[i-1],raw.bars[i],
+                                 adjusted.bars[i-1],adjusted.bars[i],None)
 
 def evaluate_lake(client,model,report,universe,snapshots,calendar,*,top_k=5,capital=1000000,commission=.0003,slippage=.001,archive=None,provider="cnequity"):
     from .tushare_execution import EXECUTION_SOURCE

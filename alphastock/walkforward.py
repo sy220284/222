@@ -3,7 +3,7 @@ from dataclasses import replace
 import json
 from .backtest import run
 from .daily_strategy import targets,last_confirmed_before
-from .settlement import CorporateAction
+from .settlement import CorporateAction,validate_declared_actions
 from .evidence import canonical,series_payload
 from hashlib import sha256
 
@@ -42,6 +42,9 @@ def walkforward(raw,adjusted,train=120,test=30,parameters=((5,20),(10,30),(10,60
     if not set(opts)<={"capital","commission","stamp","slippage","max_open_participation","transfer","dividend_tax_mode"}:raise ValueError("未知撮合参数")
     if any(not isinstance(a,CorporateAction) for a in actions) or len({a.day for a in actions})!=len(actions) or any(a.day not in days for a in actions):
         raise ValueError("公司行动日期或类型无效")
+    # Validate terms against the original series before splitting, including
+    # corporate actions on the first session of a rolling fold.
+    validate_declared_actions(raw,adjusted,actions)
     def slice_s(s,start,end):
         b=s.bars[start:end]
         return replace(s,bars=b,as_of=b[-1].day,missing_suspended_sessions=())

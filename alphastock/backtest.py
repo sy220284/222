@@ -8,7 +8,7 @@ from .domain import Series
 from .analysis import sma
 from .rules import money,stamp_rate,buy_quantity,sell_quantity,transfer_rate
 
-from .settlement import CorporateAction,SettlementBook,validate_record_days
+from .settlement import CorporateAction,SettlementBook,validate_declared_actions,validate_action_step
 from .dividend_tax import DividendTaxBook
 from .execution_fees import fill_fees,affordable_buy
 
@@ -35,16 +35,14 @@ def run(raw:Series,signal:Series,targets,capital=100000,commission=.0003,stamp=N
     events={a.day:a for a in actions}
     if len(events)!=len(actions) or not set(events)<=set(dates): raise ValueError("公司行动日期重复或不在交易日序列")
     if transfer is not None and not 0<=transfer<1:raise ValueError("过户费率无效")
-    validate_record_days(actions,dates)
+    validate_declared_actions(raw,signal,actions)
     tax=DividendTaxBook(dividend_tax_mode)
     for e in actions:tax.validate_event(raw.ticker,e)
     cash=money(capital);shares=0;pending=initial_target;orders=[];equity=[];entry_day=None;book=SettlementBook()
     # Stop on unsupported holding transformations rather than report artificial gains.
     for i,b in enumerate(raw.bars):
-        if i and (shares or book.outstanding_shares(raw.ticker)):
-            ratio=(signal.bars[i].close/b.close)/(signal.bars[i-1].close/raw.bars[i-1].close)
-            if abs(ratio-1)>0.0005 and b.day not in events:
-                raise ValueError("持仓遇到复权因子变化但无公司行动结算证据："+b.day.isoformat())
+        if i and b.day not in events and (shares or book.outstanding_shares(raw.ticker)):
+            validate_action_step(raw.ticker,raw.bars[i-1],b,signal.bars[i-1],signal.bars[i],None)
         if b.day in events:
             tax.entitlement(raw.ticker,events[b.day],shares)
             book.entitlement(raw.ticker,events[b.day],shares)

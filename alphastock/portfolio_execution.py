@@ -5,7 +5,7 @@ from datetime import date
 from decimal import Decimal
 from math import isfinite
 from .rules import money,stamp_rate,buy_quantity,sell_quantity,quantity_grid,transfer_rate
-from .settlement import CorporateAction,SettlementBook,validate_record_days
+from .settlement import CorporateAction,SettlementBook,validate_declared_actions,validate_action_step
 from .dividend_tax import DividendTaxBook
 from .execution_fees import fill_fees,affordable_buy
 
@@ -34,17 +34,15 @@ def rebalance(raw,adjusted,targets,capital=100000,commission=.0003,slippage=.001
     if transfer is not None and not 0<=transfer<1:raise ValueError("过户费率无效")
     tax=DividendTaxBook(dividend_tax_mode)
     for t,values in (actions or {}).items():
-        validate_record_days(values,days)
+        validate_declared_actions(raw[t],adjusted[t],values)
         for e in values:tax.validate_event(t,e)
     cash=money(capital);pos=dict.fromkeys(symbols,0);fills=[];nav=[];book=SettlementBook();pending=None
     for i,day in enumerate(days):
         bars={t:raw[t].bars[i] for t in symbols}
         for t,b in bars.items():
-            if i and (pos[t] or book.outstanding_shares(t)):
-                prev=raw[t].bars[i-1]
+            if i and (t,day) not in events and (pos[t] or book.outstanding_shares(t)):
                 a=adjusted[t].bars
-                ratio=(a[i].close/b.close)/(a[i-1].close/prev.close)
-                if abs(ratio-1)>.0005 and (t,day) not in events:raise ValueError("持仓公司行动缺少结算证据："+t+" "+str(day))
+                validate_action_step(t,raw[t].bars[i-1],b,a[i-1],a[i],None)
             if (t,day) in events:
                 tax.entitlement(t,events[t,day],pos[t]);book.entitlement(t,events[t,day],pos[t])
         cash+=book.settle(day,pos)
