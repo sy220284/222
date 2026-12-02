@@ -12,10 +12,10 @@ from time import sleep, time
 from . import evidence, journal, series_store
 from .provenance import loads, runtime_identity
 
-ALLOWED = {"walkforward", "portfolio-backtest", "minute-strategy", "minute-replay",
+ALLOWED = {"daily-signals","walkforward", "portfolio-backtest", "minute-strategy", "minute-replay",
            "factor-research", "factor-lab", "screen", "wave-validation", "wave-calibration",
            "analyze", "technical", "forecast", "portfolio", "backtest", "event-study"}
-SINGLE = {"walkforward","wave-validation","wave-calibration","analyze","technical","forecast","backtest","event-study"}
+SINGLE = {"daily-signals","walkforward","wave-validation","wave-calibration","analyze","technical","forecast","backtest","event-study"}
 MAX_INPUT = 24_000_000
 MAX_OUTPUT = 32_000_000
 MAX_FROZEN_SERIES = 128_000_000

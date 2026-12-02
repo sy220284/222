@@ -41,15 +41,7 @@ class Workbench:
         raw=self.raw.get(s.ticker)
         return technical_snapshot(s,raw.prefix(s.as_of) if raw is not None else None)
     def screen(self,as_of=None,limit=20,conditions=None):
-        pool=[self._get(t,as_of) for t in self.adjusted]
-        result=screen(pool,limit if conditions is None else 1000)
-        if conditions is not None:
-            from .daily_signals import evaluate
-            evaluated=evaluate(pool,conditions)
-            latest={r['symbol']:r for r in evaluated['rows'] if r['day']==result['as_of']}
-            result['picks']=[r for r in result['picks'] if latest.get(r['symbol'],{}).get('matched')][:limit]
-            result['conditions']=conditions;result['condition_algorithm']=evaluated['algorithm']
-        return result
+        return screen([self._get(t,as_of) for t in self.adjusted],limit,conditions)
     def daily_signals(self,ticker,conditions,as_of=None):
         from .daily_signals import evaluate
         return evaluate([self._get(ticker,as_of)],conditions)
