@@ -17,7 +17,10 @@ class ModelCenter:
         self.proc=None;self.kind=None;self.responses=None;self.calls=0
         if proc is None:return
         try:
-            if proc.stdin:proc.stdin.close()
+            if proc.stdin:
+                try:proc.stdin.close()
+                except BrokenPipeError:
+                    if proc.poll() is None:proc.terminate()
             try:proc.wait(timeout=2)
             except subprocess.TimeoutExpired:
                 proc.terminate()
@@ -29,9 +32,10 @@ class ModelCenter:
     def close(self):
         with self.lock:self._stop()
     def status(self):
-        with self.lock:
-            return {"resident_model":self.kind if self.proc and self.proc.poll() is None else None,
-                    "successful_calls":self.calls,"max_resident_models":1}
+        # Status must not wait for a potentially ten-minute inference request.
+        proc,kind,calls=self.proc,self.kind,self.calls
+        return {"resident_model":kind if proc and proc.poll() is None else None,
+                "successful_calls":calls,"max_resident_models":1}
     def _start(self,kind):
         self._stop()
         directory=self.config.get(kind)

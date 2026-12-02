@@ -78,6 +78,7 @@ class Workspace:
         if name=="run-detail":
             with closing(evidence.connect(self.path)) as db:return journal.detail(db,args["id"])
         if name=="catalog":return self.catalog()
+        if name=="daily-window":return series_store.daily_window(self.path,args["ticker"],args.get("basis","hfq"),args["start"],args["as_of"],args.get("snapshot_digest"))
         if name=="model-status":
             from .model_config import status
             return {**status(self.config["kronos_checkout"],self.config["model_dir"]),"local_resource_center":self.model_center.status()}

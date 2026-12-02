@@ -25,6 +25,7 @@ TOOLS=[
 ]
 
 WORKSPACE_TOOLS=[
+ {"name":"daily-window","description":"按证券、日期区间及可选冻结摘要读取列式行情，返回实际来源与覆盖","inputSchema":_schema({"ticker":S,"basis":S,"start":S,"as_of":S,"snapshot_digest":S},["ticker","start","as_of"])},
  {"name":"task-submit","description":"显式启动有时间预算的本地研究任务","inputSchema":_schema({"action":S,"arguments":O,"timeout_seconds":I},["action","arguments"])},
  {"name":"task-list","description":"分页查看任务状态与错误","inputSchema":_schema({"limit":I,"before":I})},
  {"name":"task-status","description":"读取研究任务进度、结果摘要或结果","inputSchema":_schema({"id":I,"include_result":B},["id"])},

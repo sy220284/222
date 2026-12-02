@@ -80,3 +80,41 @@ def frozen_snapshot(db,refs):
             raise ValueError("冻结行情身份冲突")
         result[key]=(digest,meta)
     return result
+
+def daily_window(path,ticker,basis,start,end,digest=None):
+    """Typed interval over an exact immutable series; legacy inline evidence stays readable."""
+    from datetime import date
+    from .domain import symbol
+    from . import columnar_lake
+    ticker=symbol(ticker)
+    if basis not in ("raw","hfq","qfq"):raise ValueError("复权口径无效")
+    start=date.fromisoformat(start);end=date.fromisoformat(end)
+    if start>end:raise ValueError("行情区间日期倒置")
+    with closing(evidence.connect(path)) as db:
+        if digest is None:
+            row=db.execute("SELECT digest FROM active_series WHERE ticker=? AND basis=?",(ticker,basis)).fetchone()
+            if row is None:raise ValueError("行情快照不存在")
+            digest=row[0]
+        if not isinstance(digest,str) or len(digest)!=64 or any(c not in "0123456789abcdef" for c in digest):
+            raise ValueError("行情摘要无效")
+        row=db.execute("SELECT kind,body FROM evidence WHERE digest=?",(digest,)).fetchone()
+        if not row or row[0]!="series":raise ValueError("指定行情证据不存在")
+        body=evidence.loads(row[1])
+        if body.get("storage")=="parquet-v1":
+            info=body["value"]
+            if (info["ticker"],info["basis"])!=(ticker,basis) or end>date.fromisoformat(info["as_of"]):
+                raise ValueError("指定证券、口径或区间与快照不符")
+            rows=columnar_lake.window(columnar_lake.root_for(db),digest,body,start,end)
+            storage="parquet-v1"
+        else:
+            info=evidence.load(db,digest)["value"]
+            if (info["ticker"],info["basis"])!=(ticker,basis) or end>date.fromisoformat(info["as_of"]):
+                raise ValueError("指定证券、口径或区间与快照不符")
+            rows=[{"trade_date":b["day"],**{k:v for k,v in b.items() if k!="day"}}
+                  for b in info["bars"] if start.isoformat()<=b["day"]<=end.isoformat()]
+            storage="legacy-inline"
+        return {"symbol":ticker,"basis":basis,"snapshot_digest":digest,"snapshot_as_of":info["as_of"],
+                "dataset_version":info["dataset_version"],"source":info["source"],"storage":storage,
+                "start":str(start),"end":str(end),"rows":rows,
+                "missing_suspended_sessions":[x for x in info.get("missing_suspended_sessions",[]) if str(start)<=x<=str(end)],
+                "frequency":"day","volume_unit":"share","amount_unit":"CNY"}
