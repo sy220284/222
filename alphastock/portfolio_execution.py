@@ -68,6 +68,7 @@ def rebalance(raw,adjusted,targets,capital=100000,commission=.0003,slippage=.001
                     if side=="buy" and not reason:
                         q=affordable_buy(t,q,cash,price,fee)
                     if not q:reason=reason or "LOT_OR_CASH_OR_LIQUIDITY"
+                    if not reason and side=="sell" and cash+price*q<fee(q).total:reason="INSUFFICIENT_FEE_CASH"
                     if reason:fills.append({"day":str(day),"symbol":t,"side":side,"status":"rejected","reason":reason});continue
                     cost=fee(q);cash+=price*q-cost.total if side=="sell" else -price*q-cost.total;pos[t]+= -q if side=="sell" else q
                     fills.append({"day":str(day),"symbol":t,"side":side,"status":"filled","quantity":q,"price":float(price),**cost.payload(),

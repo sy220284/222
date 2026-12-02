@@ -120,6 +120,7 @@ def replay(bars,orders,capital=100000,participation=.05,commission=.0003,slippag
             else: q=sell_quantity(o.ticker,min(requested,sellable),sellable)
             if not q: continue
             cost=fee(o,q,price);gross=q*price
+            if o.side=="sell" and cash+gross<cost.total:continue
             gross_by_order[o.ident]+=gross
             cash+=-gross-cost.total if o.side=="buy" else gross-cost.total
             positions[b.ticker]=pos+q if o.side=="buy" else pos-q

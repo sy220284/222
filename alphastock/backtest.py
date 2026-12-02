@@ -16,7 +16,7 @@ def ma_cross(signal:Series,short=5,long=20):
     x=[b.close for b in signal.bars];a=sma(x,short);b=sma(x,long)
     return {bar.day:int(a[i]>b[i]) for i,bar in enumerate(signal.bars) if b[i] is not None}
 
-def run(raw:Series,signal:Series,targets,capital=100000,commission=.0003,stamp=None,slippage=.001,actions=(),max_open_participation=None,transfer=None):
+def run(raw:Series,signal:Series,targets,capital=100000,commission=.0003,stamp=None,slippage=.001,actions=(),max_open_participation=None,transfer=None,initial_target=None):
     if raw.asset_type!="stock" or signal.asset_type!="stock" or raw.basis!="raw" or raw.ticker!=signal.ticker or raw.as_of!=signal.as_of:
         raise ValueError("成交必须使用同证券同截至日原始价格")
     if signal.basis!="hfq": raise ValueError("历史策略信号必须使用后复权行情，避免未来复权锚点")
@@ -30,10 +30,11 @@ def run(raw:Series,signal:Series,targets,capital=100000,commission=.0003,stamp=N
         raise ValueError("开盘成交参与率无效")
     if any(t not in (0,1) for t in targets.values()) or not set(targets)<=set(dates):
         raise ValueError("策略目标必须为已知交易日的0/1仓位")
+    if initial_target not in (None,0,1):raise ValueError("初始仓位信号无效")
     events={a.day:a for a in actions}
     if len(events)!=len(actions) or not set(events)<=set(dates): raise ValueError("公司行动日期重复或不在交易日序列")
     if transfer is not None and not 0<=transfer<1:raise ValueError("过户费率无效")
-    cash=money(capital);shares=0;pending=None;orders=[];equity=[];entry_day=None;book=SettlementBook()
+    cash=money(capital);shares=0;pending=initial_target;orders=[];equity=[];entry_day=None;book=SettlementBook()
     # Stop on unsupported holding transformations rather than report artificial gains.
     for i,b in enumerate(raw.bars):
         if i and (shares or book.outstanding_shares(raw.ticker)):
@@ -73,6 +74,7 @@ def run(raw:Series,signal:Series,targets,capital=100000,commission=.0003,stamp=N
             elif side=="sell" and not reason and cap is not None:
                 q=sell_quantity(raw.ticker,cap,shares)
                 if not q: reason="INSUFFICIENT_LIQUIDITY"
+            if not reason and side=="sell" and cash+price*q<fees(q).total:reason="INSUFFICIENT_FEE_CASH"
             if reason:
                 orders.append({"date":b.day.isoformat(),"side":side,"status":"rejected","reason":reason})
             else:

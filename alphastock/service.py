@@ -47,12 +47,21 @@ class Workbench:
         raw=self.raw.get(s.ticker)
         if raw is None: raise ValueError("没有用于成交的原始行情")
         return raw.prefix(s.as_of),s
-    def backtest(self,ticker,as_of=None,short=5,long=20):
+    def backtest(self,ticker,as_of=None,short=5,long=20,configuration=None):
+        from .settlement import CorporateAction
+        cfg=dict(configuration or {})
+        if not set(cfg)<={"actions","execution"}:raise ValueError("未知回测配置")
+        opts=dict(cfg.get("execution",{}))
+        if not set(opts)<={"capital","commission","stamp","slippage","max_open_participation","transfer"}:raise ValueError("未知撮合参数")
         raw,s=self._pair(ticker,as_of)
-        return run(raw,s,ma_cross(s,short,long))
-    def walkforward(self,ticker,as_of=None,train=120,test=30):
+        return run(raw,s,ma_cross(s,short,long),actions=[CorporateAction.from_payload(e) for e in cfg.get("actions",[])],**opts)
+    def walkforward(self,ticker,as_of=None,train=120,test=30,configuration=None):
+        from .settlement import CorporateAction
+        cfg=dict(configuration or {})
+        if not set(cfg)<={"actions","execution","parameters","expressions","holdout"}:raise ValueError("未知滚动回测配置")
+        cfg["actions"]=[CorporateAction.from_payload(e) for e in cfg.get("actions",[])]
         raw,s=self._pair(ticker,as_of)
-        return walkforward(raw,s,train,test)
+        return walkforward(raw,s,train,test,**cfg)
     def portfolio(self,weights,as_of=None,benchmark=None):
         return risk({t:self._get(t,as_of) for t in weights},weights,self._benchmark(benchmark,as_of) if benchmark else None)
 

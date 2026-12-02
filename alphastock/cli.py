@@ -12,6 +12,7 @@ def main():
     p.add_argument("--basis",choices=["raw","qfq","hfq"])
     src=p.add_mutually_exclusive_group();src.add_argument("--csv");src.add_argument("--cne-url");src.add_argument("--baostock",action="store_true");src.add_argument("--akshare",action="store_true")
     p.add_argument("--start",type=date.fromisoformat);p.add_argument("--raw-csv");p.add_argument("--benchmark")
+    p.add_argument("--backtest-config",help="回测配置JSON文件：费用、公司行动、策略候选、最终留出")
     p.add_argument("--short",type=int,default=5);p.add_argument("--long",type=int,default=20);p.add_argument("--train",type=int,default=120);p.add_argument("--test",type=int,default=30)
     p.add_argument("--limit",type=int,default=20);p.add_argument("--weights");p.add_argument("--port",type=int,default=8765)
     p.add_argument("--strategy",default="balanced_alpha")
@@ -26,6 +27,9 @@ def main():
     p.add_argument("--replay-json");p.add_argument("--expressions")
     p.add_argument("--board");p.add_argument("--board-kind",choices=["industry","concept"],default="industry")
     a=p.parse_args()
+    backtest_config=None
+    if a.backtest_config:
+        with open(a.backtest_config,encoding="utf-8") as f:backtest_config=load(f)
     from .model_config import paths,status,prepare_kronos
     a.kronos_checkout,a.model_dir=paths(a.kronos_checkout,a.model_dir)
     if a.action in ("model-status","prepare-kronos"):
@@ -154,8 +158,8 @@ def main():
             if not a.symbol: p.error("需要 --symbol")
             if a.action=="analyze": result=w.analyze(a.symbol,benchmark=a.benchmark,sector=a.sector)
             elif a.action=="technical": result=w.technical(a.symbol)
-            elif a.action=="backtest": result=w.backtest(a.symbol,short=a.short,long=a.long)
-            elif a.action=="walkforward": result=w.walkforward(a.symbol,train=a.train,test=a.test)
+            elif a.action=="backtest": result=w.backtest(a.symbol,short=a.short,long=a.long,configuration=backtest_config)
+            elif a.action=="walkforward": result=w.walkforward(a.symbol,train=a.train,test=a.test,configuration=backtest_config)
             elif a.action=="forecast": result=w.forecast(a.symbol,horizon=a.horizon)
             elif a.action=="kronos":
                 from .model_runtime import kronos
