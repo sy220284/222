@@ -1,4 +1,4 @@
-import argparse,json,os
+import argparse,json,os,sys
 from datetime import date
 from .data import csv_series,csv_universe,CNEquity,baostock_series
 from .service import Workbench
@@ -6,6 +6,8 @@ from .integrations import alphasift_screen
 from .provenance import loads,load,runtime_identity
 
 def main():
+    for stream in (sys.stdout,sys.stderr):
+        if hasattr(stream,"reconfigure"):stream.reconfigure(encoding="utf-8")
     p=argparse.ArgumentParser(prog="alphastock")
     p.add_argument("action",choices=["analyze","technical","backtest","screen","walkforward","portfolio","web","mcp","alphasift","forecast","record","evaluate","predictions","market","fundamentals","vibe","vibe-config","quotes","flows","sectors","train","snapshot","kronos","fingpt","research","minute-replay","factor-research","chip","dragon-tiger","announcements","news","concepts","members","breadth","market-session","workspace-action","runtime-info","model-status","prepare-kronos","deepseek-text"])
     p.add_argument("--symbol");p.add_argument("--as-of",type=date.fromisoformat)
