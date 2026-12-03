@@ -133,25 +133,25 @@ def digest(path):
         return hashlib.file_digest(f,"sha256").hexdigest()
 
 def parquet(path, rows, columns):
-    import pandas as pd
     import duckdb
-    frame=pd.DataFrame(rows,columns=columns)
-    for col in columns:
-        if col in ("trade_date","effective_date"):
-            frame[col]=pd.to_datetime(frame[col],format="%Y-%m-%d").dt.date
-        elif col=="suspended":
-            frame[col]=frame[col].astype("boolean")
-        elif col in ("symbol","source","source_symbol","asset_type"):
-            frame[col]=frame[col].astype("string")
-        else:
-            frame[col]=pd.to_numeric(frame[col],errors="raise").astype("Float64")
-    with duckdb.connect(":memory:",config={"threads":1}) as db:
-        db.register("records",frame)
-        datecol="trade_date" if "trade_date" in columns else "effective_date"
-        db.sql("SELECT * FROM records ORDER BY symbol,"+datecol).write_parquet(str(path),compression="zstd")
-        n=db.execute("SELECT count(*) FROM read_parquet(?)",[str(path)]).fetchone()[0]
-        if n!=len(rows):
-            raise ValueError("Parquet row count mismatch")
+    types={col:("DATE" if col in ("trade_date","effective_date") else
+        "BOOLEAN" if col=="suspended" else
+        "VARCHAR" if col in ("symbol","source","source_symbol","asset_type") else "DOUBLE") for col in columns}
+    with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
+        src=Path(tmp)/"rows.jsonl"
+        with duckdb.connect(":memory:",config={"threads":1}) as db:
+            db.execute("CREATE TABLE records ("+",".join('"'+col+'" '+kind for col,kind in types.items())+")")
+            if rows:
+                with src.open("w",encoding="utf-8") as stream:
+                    for row in rows:
+                        stream.write(json.dumps(row,ensure_ascii=False,allow_nan=False)+"\n")
+                schema="{"+",".join("'"+col+"':'"+kind+"'" for col,kind in types.items())+"}"
+                db.execute("INSERT INTO records SELECT * FROM read_json(?, format='newline_delimited', columns="+schema+")",[str(src)])
+            datecol="trade_date" if "trade_date" in columns else "effective_date"
+            db.sql("SELECT * FROM records ORDER BY symbol,"+datecol).write_parquet(str(path),compression="zstd")
+            n=db.execute("SELECT count(*) FROM read_parquet(?)",[str(path)]).fetchone()[0]
+            if n!=len(rows):
+                raise ValueError("Parquet row count mismatch")
 
 def archive(root, name, meta, rows=None, factors=None):
     with tempfile.TemporaryDirectory(dir=root) as tmp:
