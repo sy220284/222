@@ -1,0 +1,27 @@
+name: A股历史行情首次采集
+on:
+  push:
+    branches: ['integration/market-data-pack']
+    paths: ['.github/workflows/market-archive.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: market-archive-20261202
+  cancel-in-progress: false
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -e '.[data]'
+      - run: python -m unittest discover -s tests -p test_market_archive.py -v
+      - name: 采集及保存至未公开草稿
+        run: python -m scripts.collect_market_archive --cutoff 2026-12-02 --root "$RUNNER_TEMP/market-archive" --draft-repo "$GITHUB_REPOSITORY" --tag ashare-daily-20261202
